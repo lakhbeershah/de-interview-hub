@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Data Engineer Interview Prep Hub — v6 &amp; Accenture Playbook</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231d4ed8'/><text x='50' y='67' font-size='52' font-family='sans-serif' font-weight='bold' text-anchor='middle' fill='white'>DE</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,22 +16,23 @@
       <div class="brand">
         <span class="brand-badge">DE 5+ YOE</span>
         <div class="brand-text">
-          <h1>DE Interview Prep Hub</h1>
+          <h1>DE <span class="hide-mobile">Interview Prep </span>Hub</h1>
           <p class="brand-sub">v6 Resume &amp; Accenture Prep · Started Dec 24</p>
         </div>
       </div>
 
       <div class="topbar-actions">
-        <button class="delay-pill" id="delayAlertBtn" type="button" title="View missed study days and schedule">
-          <span id="delayAlertText">Day 1 · On Track</span>
+        <span class="mobile-day-pill" id="mobileDayPill">Day 1 · 0/4</span>
+        <button class="delay-pill" id="delayAlertBtn" type="button" title="View overdue due days and consistency calendar">
+          <span id="delayAlertText">0 Due</span>
         </button>
-        <div class="overall-pill" title="Overall sub-task completion">
+        <div class="overall-pill" title="Overall question progress">
           <span class="progress-ring-text"><strong id="doneCount">0</strong>/<span id="totalCount">75</span></span>
           <div class="mini-bar"><div class="mini-bar-fill" id="overallFill"></div></div>
           <span id="overallPct" class="pct-label">0%</span>
         </div>
-        <button class="btn icon-btn" id="todaySwipeToggleBtn" type="button" title="Toggle Full-Screen Swipe View for Today">📱 Swipe: ON</button>
-        <button class="btn icon-btn" id="themeToggle" type="button" title="Toggle Dark / Light Mode">🌙 Dark</button>
+        <button class="btn icon-btn" id="todaySwipeToggleBtn" type="button" title="Switch Swipe / List View">📋<span class="hide-mobile"> Swipe: ON</span></button>
+        <button class="btn icon-btn" id="themeToggle" type="button" title="Toggle Dark / Light Mode">🌙</button>
         <button class="btn hide-mobile" id="exportBtn" type="button" title="Download progress backup JSON">Backup</button>
         <label class="btn import-label hide-mobile" title="Restore progress JSON">
           Restore <input type="file" id="importInput" accept="application/json" hidden />
@@ -69,22 +70,20 @@
           </div>
           <div class="today-cta-row">
             <button class="btn primary sm" id="toggleTodayModeBtn" type="button">📋 Switch to List View</button>
-            <button class="btn sm" id="takeLeaveTodayBtn" type="button">Mark Leave Today</button>
           </div>
         </div>
         <div id="missedWarningBanner" class="missed-banner hidden"></div>
       </div>
 
-      <!-- Unified Vertical Swipe Deck directly inside Today! -->
+      <!-- Optional banner only when previewing a Topic outside Today -->
+      <div id="todayFocusBar" class="quick-banner hidden" style="margin-bottom:6px;padding:6px 10px;">
+        <span id="todayFocusLabel">Viewing Topic Swipe</span>
+        <button type="button" class="btn sm primary" id="backToTodayBtn">← Back to Today's Queue</button>
+      </div>
+
+      <!-- Clean Full-Screen Vertical Swipe Deck directly inside Today (Zero Filters!) -->
       <div id="todaySwipeShell" class="reels-shell">
-        <div class="reels-top-stories" id="todayFeedStrip">
-          <button class="story-chip active" data-tfilter="today" type="button">🎯 Today + Due</button>
-          <button class="story-chip" data-tfilter="p1" type="button">🔥 Must-Know Feed</button>
-          <button class="story-chip" data-tfilter="p2" type="button">⚡ Core Feed</button>
-          <button class="story-chip" data-tfilter="p3" type="button">📌 Bonus Feed</button>
-          <button class="story-chip" data-tfilter="all" type="button">All (75)</button>
-        </div>
-        <div id="todaySwipeFeed" class="reels-feed" tabindex="0" aria-label="Swipe or tap Next to read each question with Answer, Diagram, Hooks, Code & Counter Q on one screen"></div>
+        <div id="todaySwipeFeed" class="reels-feed" tabindex="0" aria-label="Swipe or tap Next to read each Today question with Answer, Diagram, Hooks, Code & Counter Q on one page"></div>
       </div>
 
       <!-- Classic List for Today -->
@@ -151,12 +150,12 @@
           <div class="cal-head">
             <div>
               <h2>Study Consistency Calendar (Day 1 = Dec 24, 2026)</h2>
-              <p class="muted">Tap any day to see its exact tasks, jump straight to study, or mark Leave (+1 day shift).</p>
+              <p class="muted">Missed dates turn Red automatically and flow into Today's Due queue until marked Done.</p>
             </div>
             <div class="cal-legend">
               <span class="leg-item"><i class="dot dot-green"></i>Done</span>
-              <span class="leg-item"><i class="dot dot-yellow"></i>Partial / Leave</span>
-              <span class="leg-item"><i class="dot dot-red"></i>Missed</span>
+              <span class="leg-item"><i class="dot dot-yellow"></i>Partial</span>
+              <span class="leg-item"><i class="dot dot-red"></i>Missed (Due)</span>
               <span class="leg-item"><i class="dot dot-today"></i>Today</span>
             </div>
           </div>
@@ -168,11 +167,10 @@
 
         <div class="cal-card backup-mobile-card">
           <h3>Progress Backup &amp; Reset</h3>
-          <p class="muted">Save or restore your progress JSON file anytime, or adjust schedule settings.</p>
+          <p class="muted">Save or restore your progress JSON file anytime.</p>
           <div class="today-cta-row">
             <button class="btn sm" id="exportBtnMobile" type="button">Download Backup</button>
             <label class="btn sm import-label">Restore Backup <input type="file" id="importInputMobile" accept="application/json" hidden /></label>
-            <button class="btn sm" id="clearLeavesBtn" type="button">Clear All Leaves</button>
           </div>
         </div>
       </div>

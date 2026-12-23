@@ -297,7 +297,7 @@
       view: (parsed && VIEW_ORDER.includes(parsed.view)) ? parsed.view : "today",
       selectedDate: (parsed && parsed.selectedDate) || null,
       todaySwipeOverride: parsed && typeof parsed.todaySwipeOverride === "boolean" ? parsed.todaySwipeOverride : null,
-      todayFilter: "today",
+      todayFocus: null,
       classicFilter: "all",
       search: "",
       openTasks: new Set(),
@@ -328,7 +328,7 @@
   }
 
   function isMobileViewport() {
-    return window.innerWidth <= 920;
+    return window.innerWidth <= 768;
   }
 
   function isTodaySwipeActive() {
@@ -479,15 +479,17 @@
     mainViewport: $("#mainViewport"),
 
     // Today
+    mobileDayPill: $("#mobileDayPill"),
     todayHeaderCard: $("#todayHeaderCard"),
     todayDateLabel: $("#todayDateLabel"),
     todayHeading: $("#todayHeading"),
     todaySubtext: $("#todaySubtext"),
     toggleTodayModeBtn: $("#toggleTodayModeBtn"),
-    takeLeaveTodayBtn: $("#takeLeaveTodayBtn"),
     missedWarningBanner: $("#missedWarningBanner"),
+    todayFocusBar: $("#todayFocusBar"),
+    todayFocusLabel: $("#todayFocusLabel"),
+    backToTodayBtn: $("#backToTodayBtn"),
     todaySwipeShell: $("#todaySwipeShell"),
-    todayFeedStrip: $("#todayFeedStrip"),
     todaySwipeFeed: $("#todaySwipeFeed"),
     todayTasksHost: $("#todayTasksHost"),
 
@@ -504,7 +506,6 @@
     calStatsHost: $("#calStatsHost"),
     calendarGrid: $("#calendarGrid"),
     selectedDayPanel: $("#selectedDayPanel"),
-    clearLeavesBtn: $("#clearLeavesBtn"),
 
     // Stories & Mock
     storiesContainer: $("#storiesContainer"),
@@ -559,6 +560,7 @@
     const isDone = state.completed.has(task.id);
     const isOpen = options.forceOpen || state.openTasks.has(task.id);
     const dayInfo = schedule.taskToDay.get(task.id);
+    const isOverdue = Boolean(dayInfo && dayInfo.isPast && !state.completed.has(task.id));
 
     const tierBadge = getTierBadgeHtml(task.tier);
     const roundBadge = task.round === "r1"
@@ -568,7 +570,7 @@
       ? `<span class="badge b-v6">Resume v6</span>`
       : "";
     const dayBadge = dayInfo && dayInfo.studyDayNum
-      ? `<span class="badge b-day">Day ${dayInfo.studyDayNum} · ${escapeHtml(dayInfo.shortDate)}</span>`
+      ? `<span class="badge ${isOverdue ? "b-due" : "b-day"}">${isOverdue ? "DUE · " : "Day " + dayInfo.studyDayNum + " · "}${escapeHtml(dayInfo.shortDate)}</span>`
       : "";
     const timeBadge = `<span class="badge b-time">${escapeHtml(formatMins(task.mins))}</span>`;
 
@@ -612,12 +614,18 @@
       const incompleteCount = schedule.incompletePastDays.length;
       const overdueTasks = schedule.overdueTasks.length;
       els.delayAlertBtn.classList.toggle("behind", overdueTasks > 0);
-      if (overdueTasks > 0) {
-        els.delayAlertText.textContent = `⚠️ ${incompleteCount} Day Delay (${overdueTasks} due)`;
-      } else if (state.leaveDays.size > 0) {
-        els.delayAlertText.textContent = `🟡 ${state.leaveDays.size} Leave · On Track`;
+      els.delayAlertText.textContent = overdueTasks > 0
+        ? `⚠️ ${overdueTasks} Due (${incompleteCount}d)`
+        : "0 Due";
+    }
+
+    if (els.mobileDayPill) {
+      const te = schedule.todayEntry;
+      if (te) {
+        const doneT = te.tasks.filter((t) => state.completed.has(t.id)).length;
+        els.mobileDayPill.textContent = `Day ${te.studyDayNum} · ${doneT}/${te.tasks.length}`;
       } else {
-        els.delayAlertText.textContent = "0 Delay · On Track";
+        els.mobileDayPill.textContent = `${done}/${total}`;
       }
     }
 
@@ -635,7 +643,9 @@
     const swipeOn = isTodaySwipeActive();
     if (els.todaySwipeToggleBtn) {
       els.todaySwipeToggleBtn.classList.toggle("primary", swipeOn);
-      els.todaySwipeToggleBtn.textContent = swipeOn ? "📱 Swipe: ON" : "📋 List Mode";
+      els.todaySwipeToggleBtn.innerHTML = swipeOn
+        ? `📱<span class="hide-mobile"> Swipe: ON</span>`
+        : `📋<span class="hide-mobile"> List Mode</span>`;
     }
     if (els.toggleTodayModeBtn) {
       els.toggleTodayModeBtn.textContent = swipeOn ? "📋 Switch to List View" : "📱 Switch to Swipe View";
@@ -648,13 +658,15 @@
       els.todayTasksHost.classList.toggle("hidden", swipeOn);
 
       if (swipeOn && isMobileViewport()) {
-        const topH = document.querySelector(".topbar")?.getBoundingClientRect().height || 78;
-        const headH = els.todayHeaderCard ? els.todayHeaderCard.getBoundingClientRect().height : 84;
-        const navH = els.igBottomNav ? els.igBottomNav.getBoundingClientRect().height || 56 : 0;
-        const avail = Math.max(410, Math.floor(window.innerHeight - topH - headH - navH - 22));
+        const topH = document.querySelector(".topbar")?.getBoundingClientRect().height || 42;
+        const focusH = els.todayFocusBar && !els.todayFocusBar.classList.contains("hidden")
+          ? els.todayFocusBar.getBoundingClientRect().height + 8
+          : 0;
+        const navH = els.igBottomNav ? els.igBottomNav.getBoundingClientRect().height || 46 : 0;
+        const avail = Math.max(360, Math.floor(window.innerHeight - topH - focusH - navH - 12));
         els.todaySwipeShell.style.height = `${avail}px`;
       } else if (swipeOn) {
-        els.todaySwipeShell.style.height = "calc(100dvh - 260px)";
+        els.todaySwipeShell.style.height = "calc(100dvh - 235px)";
       } else {
         els.todaySwipeShell.style.height = "";
       }
@@ -690,8 +702,6 @@
     if (els.todayDateLabel) {
       if (isBeforeStart) {
         els.todayDateLabel.textContent = `Starts ${formatShortDate(START_DATE)} (Day 1)`;
-      } else if (targetEntry && targetEntry.isLeave) {
-        els.todayDateLabel.textContent = `${formatFullDate(todayStr)} · Leave Day`;
       } else if (targetEntry) {
         els.todayDateLabel.textContent = `Day ${targetEntry.studyDayNum} · ${targetEntry.fullDate}`;
       } else {
@@ -699,14 +709,7 @@
       }
     }
 
-    if (els.takeLeaveTodayBtn) {
-      const todayIsLeave = state.leaveDays.has(todayStr);
-      els.takeLeaveTodayBtn.textContent = todayIsLeave
-        ? "Cancel Today's Leave"
-        : "Leave (+1 Shift)";
-    }
-
-    // Missed warning banner
+    // Missed warning banner (automatic due tracking)
     if (els.missedWarningBanner) {
       if (schedule.incompletePastDays.length > 0) {
         const missedLabels = schedule.incompletePastDays
@@ -717,11 +720,11 @@
         els.missedWarningBanner.classList.remove("hidden");
         els.missedWarningBanner.innerHTML = `
           <div>
-            <strong>⚠️ ${schedule.incompletePastDays.length} Day(s) Delayed (${schedule.overdueTasks.length} pending):</strong>
-            ${escapeHtml(missedLabels + extra)}
+            <strong>⚠️ ${schedule.overdueTasks.length} Due Question(s) from ${schedule.incompletePastDays.length} missed day(s):</strong>
+            ${escapeHtml(missedLabels + extra)} — included automatically in Today's Queue below.
           </div>
           <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
-            <button type="button" class="btn sm" id="gotoCalFromBannerBtn">Open Calendar / Mark Leave</button>
+            <button type="button" class="btn sm" id="gotoCalFromBannerBtn">View Consistency Calendar</button>
           </div>
         `;
         const calBtn = $("#gotoCalFromBannerBtn");
@@ -733,46 +736,63 @@
     }
 
     if (!targetEntry) {
-      if (els.todayHeading) els.todayHeading.textContent = "All 19 Scheduled Days Finished!";
-      if (els.todaySubtext) els.todaySubtext.textContent = "Use Topic Filter or Mock Drill to keep 🔥 Must-Know answers sharp.";
-    } else if (targetEntry.isLeave) {
-      if (els.todayHeading) els.todayHeading.textContent = "Today is Leave Day 🟡";
-      if (els.todaySubtext) els.todaySubtext.textContent = "Upcoming targets shifted +1 day without red penalty.";
+      if (els.todayHeading) els.todayHeading.textContent = "All 19 Scheduled Days Complete!";
+      if (els.todaySubtext) els.todaySubtext.textContent = "Any unfinished past due questions appear below, or browse Topic Q&A Bank.";
     } else {
       const doneToday = targetEntry.tasks.filter((t) => state.completed.has(t.id)).length;
+      const dueMsg = schedule.overdueTasks.length > 0 ? ` + ${schedule.overdueTasks.length} Due` : "";
       if (els.todayHeading) {
-        els.todayHeading.textContent = doneToday === targetEntry.tasks.length
+        els.todayHeading.textContent = doneToday === targetEntry.tasks.length && !schedule.overdueTasks.length
           ? `Today Done (${doneToday}/${targetEntry.tasks.length} Green!)`
-          : `Today's Target (${doneToday}/${targetEntry.tasks.length} Done)`;
+          : `Today's Target (${doneToday}/${targetEntry.tasks.length}${dueMsg})`;
       }
       if (els.todaySubtext) {
-        els.todaySubtext.textContent = doneToday === targetEntry.tasks.length
-          ? "Today is Green! Switch filter chip above to keep studying 🔥 Must-Know Qs."
-          : `Priority sorted: finish today's ${targetEntry.tasks.length} questions below to turn Dec 24 Green.`;
+        els.todaySubtext.textContent = doneToday === targetEntry.tasks.length && !schedule.overdueTasks.length
+          ? "Today is marked Green on your calendar! Open Topics to practice extra Q&As."
+          : `Priority sorted: read all ${targetEntry.tasks.length} Today questions${schedule.overdueTasks.length ? " + overdue Due items" : ""} below.`;
       }
+    }
+
+    // Build Today Queue (No filters: Overdue unpaid questions + Today's questions!) OR optional Topic Focus when user tapped "Swipe Topic"
+    const focus = state.todayFocus;
+    if (els.todayFocusBar && els.todayFocusLabel) {
+      els.todayFocusBar.classList.toggle("hidden", !focus);
+      if (focus) els.todayFocusLabel.textContent = focus.label;
+    }
+
+    let swipePool = [];
+    if (focus && Array.isArray(focus.taskIds)) {
+      swipePool = focus.taskIds.map((id) => TASK_MAP.get(id)).filter(Boolean);
+    } else {
+      const seenIds = new Set();
+      [...schedule.overdueTasks, ...(targetEntry ? targetEntry.tasks : PRIORITY_TASKS.filter((t) => !state.completed.has(t.id)).slice(0, 4))].forEach((t) => {
+        if (t && !seenIds.has(t.id)) {
+          seenIds.add(t.id);
+          swipePool.push(t);
+        }
+      });
     }
 
     // 1. Render Unified Vertical Swipe Feed inside Today (#todaySwipeFeed)
     if (els.todaySwipeFeed) {
-      const f = state.todayFilter || "today";
-      const pool = PRIORITY_TASKS.filter((t) => taskMatchesFilter(t, f, schedule));
-      if (!pool.length) {
+      if (!swipePool.length) {
         els.todaySwipeFeed.innerHTML = `<article class="reel-slide">
           <div style="margin:auto;text-align:center;padding:24px;">
-            <h3>Nothing Pending Here!</h3>
-            <p class="muted">Tap <strong>🔥 Must-Know Feed</strong> or <strong>All (${ALL_TASKS.length})</strong> above to practice more Q&amp;As.</p>
+            <h3>🎉 Nothing Pending Today!</h3>
+            <p class="muted">You're 100% caught up! Tap <strong>Topics</strong> below to browse any question.</p>
           </div>
         </article>`;
       } else {
-        els.todaySwipeFeed.innerHTML = pool.map((task, idx) => {
+        els.todaySwipeFeed.innerHTML = swipePool.map((task, idx) => {
           const isDone = state.completed.has(task.id);
           const dayInfo = schedule.taskToDay.get(task.id);
+          const isOverdue = Boolean(dayInfo && dayInfo.isPast && !isDone);
           const tierBadge = getTierBadgeHtml(task.tier);
           const roundBadge = task.round === "r1"
             ? `<span class="badge b-r1">R1</span>`
             : `<span class="badge b-r2">R2</span>`;
           const dayBadge = dayInfo && dayInfo.studyDayNum
-            ? `<span class="badge b-day">Day ${dayInfo.studyDayNum} · ${escapeHtml(dayInfo.shortDate)}</span>`
+            ? `<span class="badge ${isOverdue ? "b-due" : "b-day"}">${isOverdue ? "⚠️ DUE · " : "Day " + dayInfo.studyDayNum + " · "}${escapeHtml(dayInfo.shortDate)}</span>`
             : "";
 
           return `<article class="reel-slide ${isDone ? "completed" : ""}" data-task-id="${escapeHtml(task.id)}" data-slide-index="${idx}">
@@ -780,11 +800,11 @@
               <div class="task-badges">
                 ${tierBadge}${roundBadge}${dayBadge}
               </div>
-              <span class="reel-counter">${idx + 1} / ${pool.length}</span>
+              <span class="reel-counter">${idx + 1} / ${swipePool.length}</span>
             </div>
 
             <h3 class="reel-title">${escapeHtml(task.title)}</h3>
-            <div class="muted" style="font-size:0.75rem;margin:-4px 0 8px;">${escapeHtml(task.moduleTitle)}</div>
+            <div class="muted" style="font-size:0.74rem;margin:0 0 5px;">${escapeHtml(task.moduleTitle)}</div>
 
             <!-- ALL CONTENT STACKED VERTICALLY ON ONE SCROLLABLE PAGE -->
             <div class="reel-stage">
@@ -920,8 +940,8 @@
       els.calStatsHost.innerHTML = `
         <div class="cal-stat green"><div class="num">${schedule.greenDays.length}</div><div class="lbl">Green Days</div></div>
         <div class="cal-stat red"><div class="num">${schedule.missedDays.length}</div><div class="lbl">Missed Days (Red)</div></div>
-        <div class="cal-stat yellow"><div class="num">${schedule.yellowDays.length}</div><div class="lbl">Leave / Partial</div></div>
-        <div class="cal-stat blue"><div class="num">${schedule.incompletePastDays.length}</div><div class="lbl">Delay Days</div></div>
+        <div class="cal-stat yellow"><div class="num">${schedule.yellowDays.length}</div><div class="lbl">Partial Days</div></div>
+        <div class="cal-stat blue"><div class="num">${schedule.overdueTasks.length}</div><div class="lbl">Auto Due Qs</div></div>
       `;
     }
 
@@ -958,36 +978,36 @@
         return;
       }
 
-      const leaveBtnLabel = sel.isLeave
-        ? "Remove Leave (Pull Back Schedule)"
-        : "Mark Leave Day (+1 Shift Future)";
-
-      const tasksHtml = sel.isLeave
-        ? `<div class="trap-box" style="margin-top:12px;">🟡 <strong>${escapeHtml(sel.fullDate)}</strong> is marked as Leave Day. All upcoming days shifted forward +1 day cleanly.</div>`
-        : `<div class="task-list" style="padding:12px 0 0;">${sel.tasks.map((t) => buildTaskCardHtml(t, schedule)).join("")}</div>`;
-
-      const studyDayBtn = !sel.isLeave && sel.tasks.length
+      const studyDayBtn = sel.tasks.length
         ? `<button type="button" class="btn sm primary" id="studySelectedSwipeBtn">📱 Swipe Day ${sel.studyDayNum}</button>`
         : "";
 
       els.selectedDayPanel.innerHTML = `
         <div class="today-header-top">
           <div>
-            <span class="kicker">${sel.isLeave ? "Leave Day" : "Study Day " + sel.studyDayNum}</span>
+            <span class="kicker">Study Day ${sel.studyDayNum}</span>
             <h3 style="margin:2px 0;">${escapeHtml(sel.fullDate)}</h3>
             <p class="muted">Status: <strong>${escapeHtml(sel.statusLabel)}</strong></p>
           </div>
           <div class="today-cta-row">
             ${studyDayBtn}
-            <button type="button" class="btn sm" data-toggle-leave="${escapeHtml(sel.dateStr)}">${leaveBtnLabel}</button>
           </div>
         </div>
-        ${tasksHtml}
+        <div class="task-list" style="padding:12px 0 0;">${sel.tasks.map((t) => buildTaskCardHtml(t, schedule)).join("")}</div>
       `;
 
       const studyBtn = $("#studySelectedSwipeBtn");
-      if (studyBtn && sel.tasks[0]) {
-        studyBtn.addEventListener("click", () => openTodaySwipeAtTask(sel.tasks[0].id));
+      if (studyBtn) {
+        studyBtn.addEventListener("click", () => {
+          state.todaySwipeOverride = true;
+          state.todayFocus = {
+            label: `Day ${sel.studyDayNum} · ${sel.shortDate} (${sel.tasks.length} Qs)`,
+            taskIds: sel.tasks.map((t) => t.id)
+          };
+          switchView("today");
+          renderAll();
+          if (els.todaySwipeFeed) els.todaySwipeFeed.scrollTop = 0;
+        });
       }
     }
   }
@@ -1068,7 +1088,9 @@
   function applyTheme() {
     document.body.classList.toggle("dark", state.theme === "dark");
     if (els.themeToggle) {
-      els.themeToggle.textContent = state.theme === "dark" ? "☀️ Light" : "🌙 Dark";
+      els.themeToggle.innerHTML = state.theme === "dark"
+        ? `☀️<span class="hide-mobile"> Light</span>`
+        : `🌙<span class="hide-mobile"> Dark</span>`;
     }
   }
 
@@ -1109,21 +1131,15 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function setTodayFeedFilter(filterKey) {
-    state.todayFilter = filterKey;
-    $$("#todayFeedStrip .story-chip").forEach((c) => {
-      c.classList.toggle("active", c.dataset.tfilter === filterKey);
-    });
-    renderTodayView(buildSchedule());
-    if (els.todaySwipeFeed) els.todaySwipeFeed.scrollTop = 0;
-  }
-
   function openTodaySwipeAtTask(taskId) {
     state.todaySwipeOverride = true;
-    state.todayFilter = "all";
-    $$("#todayFeedStrip .story-chip").forEach((c) => {
-      c.classList.toggle("active", c.dataset.tfilter === "all");
-    });
+    const task = TASK_MAP.get(taskId);
+    const mod = MODULES.find((m) => m.id === (task && task.moduleId));
+    const ordered = mod ? [...mod.tasks].sort((a, b) => (TIER_WEIGHT[a.tier] || 2) - (TIER_WEIGHT[b.tier] || 2)) : [task];
+    state.todayFocus = task ? {
+      label: mod ? `${mod.title} (${ordered.length} Qs)` : task.title,
+      taskIds: ordered.map((t) => t.id)
+    } : null;
     switchView("today");
     renderAll();
     const slide = els.todaySwipeFeed
@@ -1133,9 +1149,14 @@
   }
 
   function openTopicInTodaySwipe(modId) {
+    const mod = MODULES.find((m) => m.id === modId);
+    if (!mod) return;
+    const ordered = [...(mod.tasks || [])].sort((a, b) => (TIER_WEIGHT[a.tier] || 2) - (TIER_WEIGHT[b.tier] || 2));
     state.todaySwipeOverride = true;
-    state.todayFilter = `mod:${modId}`;
-    $$("#todayFeedStrip .story-chip").forEach((c) => c.classList.remove("active"));
+    state.todayFocus = {
+      label: `${mod.title} (${ordered.length} Qs)`,
+      taskIds: ordered.map((t) => t.id)
+    };
     switchView("today");
     renderAll();
     if (els.todaySwipeFeed) els.todaySwipeFeed.scrollTop = 0;
@@ -1308,23 +1329,20 @@
     });
   }
 
-  if (els.takeLeaveTodayBtn) {
-    els.takeLeaveTodayBtn.addEventListener("click", () => toggleLeaveDate(todayLocalStr()));
-  }
-
-  if (els.clearLeavesBtn) {
-    els.clearLeavesBtn.addEventListener("click", () => {
-      state.leaveDays.clear();
-      saveState();
+  if (els.backToTodayBtn) {
+    els.backToTodayBtn.addEventListener("click", () => {
+      state.todayFocus = null;
       renderAll();
+      if (els.todaySwipeFeed) els.todaySwipeFeed.scrollTop = 0;
     });
   }
 
   if (els.resetProgressBtn) {
     els.resetProgressBtn.addEventListener("click", () => {
-      if (window.confirm("Reset all completed tasks and leave days?")) {
+      if (window.confirm("Reset all completed progress?")) {
         state.completed.clear();
         state.leaveDays.clear();
+        state.todayFocus = null;
         saveState();
         renderAll();
       }
@@ -1346,12 +1364,7 @@
     });
   }
 
-  if (els.todayFeedStrip) {
-    els.todayFeedStrip.addEventListener("click", (e) => {
-      const chip = e.target.closest(".story-chip[data-tfilter]");
-      if (chip) setTodayFeedFilter(chip.dataset.tfilter);
-    });
-  }
+  // Focus reset when switching back manually? Keep back button explicit above.
 
   if (els.searchInput) {
     els.searchInput.addEventListener("input", (e) => {

@@ -428,7 +428,9 @@ body.dark .pill.active { color: #071426; }
 .b-r2 { background: var(--rose-soft); color: var(--rose); }
 .b-v6 { background: var(--emerald-soft); color: var(--emerald); }
 .b-day { background: var(--amber-soft); color: var(--amber); }
+.b-due { background: var(--rose-soft); color: var(--rose); border: 1px solid rgba(220, 38, 38, 0.3); }
 .b-time { background: var(--surface-2); color: var(--text-dim); border: 1px solid var(--border); }
+.mobile-day-pill { display: none; }
 .b-p1 { background: #fef2f2; color: #dc2626; border: 1px solid rgba(220, 38, 38, 0.25); }
 .b-p2 { background: #eff6ff; color: #1d4ed8; border: 1px solid rgba(29, 78, 216, 0.25); }
 .b-p3 { background: var(--surface-2); color: var(--text-dim); border: 1px solid var(--border); }
@@ -855,58 +857,99 @@ select {
   color: var(--text-dim);
 }
 
-/* MOBILE INSTAGRAM APP SHELL */
-@media (max-width: 920px) {
+/* MOBILE COMPACT 67%-SCALE APP SHELL (<= 768px so Chrome Desktop Site >= 980px gets true Desktop UI!) */
+@media (max-width: 768px) {
+  html, body { font-size: 12.2px; line-height: 1.44; }
   .hide-mobile, .mode-nav, .sidebar { display: none !important; }
   .backup-mobile-card { display: block; }
 
-  .topbar-inner { padding: 6px 10px; gap: 6px; }
-  .brand-badge { display: none; }
-  .brand h1 { font-size: 0.94rem; }
-  .brand-sub { display: none; }
-  .topbar-actions { gap: 5px; }
-  .overall-pill { padding: 4px 8px; font-size: 0.74rem; }
-  .mini-bar { width: 38px; }
-  .delay-pill { padding: 4px 8px; font-size: 0.72rem; }
-  .btn.icon-btn { padding: 4px 8px; font-size: 0.74rem; }
-
-  .layout {
-    padding: 6px 8px 64px;
+  .topbar-inner {
+    padding: 5px 8px;
+    gap: 4px;
+    flex-wrap: nowrap;
+    min-height: 40px;
   }
+  .brand-badge, .brand-sub, .mini-bar, #overallPct { display: none; }
+  .brand h1 { font-size: 0.96rem; white-space: nowrap; }
+  .topbar-actions { gap: 4px; flex-wrap: nowrap; }
+  .mobile-day-pill {
+    display: inline-flex;
+    align-items: center;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 0.78rem;
+    font-weight: 800;
+    padding: 3px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .delay-pill { padding: 3px 7px; font-size: 0.78rem; }
+  .overall-pill { padding: 3px 7px; font-size: 0.78rem; }
+  .btn.icon-btn { padding: 3px 7px; font-size: 0.86rem; }
+
+  .layout { padding: 5px 6px 52px; }
   .roadmap-grid { display: block; }
 
-  /* Full-screen Today Swipe viewport on phone — slim compact header + full scrollable slide! */
-  .today-header-card { padding: 10px 12px; margin-bottom: 8px; }
-  .today-header-card.swipe-compact h2 { font-size: 1rem; margin: 0; }
-  .today-header-card.swipe-compact .muted { display: none; }
+  /* Hide oversized Today banner on Phone Swipe so Q&A gets ~89% of screen height! */
+  .today-header-card.swipe-compact { display: none; }
+  .today-header-card { padding: 8px 10px; margin-bottom: 6px; border-radius: 10px; }
+  .today-header-card h2 { font-size: 1rem; margin: 0 0 2px; }
+
   .reels-shell {
-    height: calc(100dvh - 205px);
-    min-height: 430px;
-    border-radius: 14px;
+    height: calc(100dvh - 98px);
+    min-height: 360px;
+    border-radius: 11px;
     max-width: 100%;
   }
-  .reel-slide { padding: 10px 10px 8px; }
-  .reel-title { font-size: 0.96rem; margin-bottom: 8px; padding-right: 42px; }
-  .reel-stage { padding-right: 44px; padding-bottom: 12px; overscroll-behavior-y: auto; }
-  .reel-rail { right: 8px; bottom: 38px; gap: 6px; }
-  .rail-btn { width: 36px; height: 36px; font-size: 0.92rem; }
-  .rail-label { font-size: 0.62rem; margin-top: -4px; }
+  .reel-slide { padding: 7px 9px 5px; }
+  .reel-top-meta { margin-bottom: 4px; }
+  .reel-title { font-size: 1.08rem; line-height: 1.28; margin: 0 0 2px; padding-right: 36px; }
+  .reel-stage { padding-right: 38px; padding-bottom: 6px; overscroll-behavior-y: auto; }
 
-  .task-body { padding: 0 12px 12px 12px; }
-  .task-card.open .task-body { padding-top: 10px; }
-  pre { font-size: 0.75rem; }
+  /* Sleek 67%-scale compact inner content blocks on phone */
+  .spoken-box, .intuition-box, .diagram-box, .code-wrap, .trap-box {
+    padding: 6px 9px;
+    margin-bottom: 6px;
+    border-radius: 8px;
+    font-size: 0.96rem;
+  }
+  .diagram-box svg { max-height: 92px; min-width: 260px; }
+  .intuition-box ul { padding-left: 14px; }
+  .intuition-box li { margin-bottom: 2px; }
+  .lesson-label { font-size: 0.72rem; margin-bottom: 2px; }
+  pre { font-size: 0.84rem; line-height: 1.38; }
+
+  .reel-rail { right: 5px; bottom: 28px; gap: 4px; }
+  .rail-btn { width: 30px; height: 30px; font-size: 0.82rem; }
+  .rail-label { font-size: 0.62rem; margin-top: -3px; }
+  .reel-bottom-hint { padding-top: 4px; font-size: 0.72rem; }
+
+  /* Compact Topic Q&A Bank on phone too */
+  .controls-bar { padding: 8px; margin-bottom: 8px; border-radius: 10px; }
+  .search-wrap input { padding: 6px 9px; font-size: 0.95rem; margin-bottom: 6px; }
+  .pill { padding: 3px 8px; font-size: 0.8rem; }
+  .quick-banner { padding: 7px 9px; margin-bottom: 8px; font-size: 0.86rem; }
+  .module-header { padding: 9px 11px; }
+  .module-title { font-size: 1.04rem; }
+  .task-list { padding: 7px; gap: 6px; }
+  .task-head { padding: 8px 9px; gap: 7px; }
+  .task-title { font-size: 0.98rem; }
+  .badge { font-size: 0.72rem; padding: 1px 6px; }
+  .task-body { padding: 0 9px 9px 9px; }
+  .task-card.open .task-body { padding-top: 7px; }
 
   .calendar-grid {
     grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
+    gap: 5px;
   }
+  .cal-day { padding: 6px 7px; border-radius: 8px; }
 
   .ig-bottom-nav {
     position: fixed;
     bottom: 0;
     left: 0;
     right: 0;
-    height: 56px;
+    height: 46px;
     background: var(--surface);
     border-top: 1px solid var(--border);
     display: grid;
@@ -923,11 +966,11 @@ select {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 1px;
     cursor: pointer;
-    padding: 4px 0;
+    padding: 2px 0;
   }
   .ig-tab span { font-size: 1.05rem; line-height: 1; }
-  .ig-tab small { font-size: 0.67rem; font-weight: 700; }
+  .ig-tab small { font-size: 0.7rem; font-weight: 700; }
   .ig-tab.active { color: var(--accent); }
 }
