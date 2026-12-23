@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Engineer Interview Prep Hub — v6 &amp; Accenture Playbook</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">DE 5+ YOE</span>
+        <div>
+          <h1>Data Engineer Interview Prep Hub</h1>
+          <p class="brand-sub">Aligned to Resume v6 &amp; Accenture / Service-Based Rounds 1 &amp; 2 · Zero-Video Self-Study</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="overall-pill" title="Overall sub-task completion">
+          <span class="progress-ring-text"><strong id="doneCount">0</strong> / <span id="totalCount">0</span> tasks</span>
+          <div class="mini-bar"><div class="mini-bar-fill" id="overallFill"></div></div>
+          <span id="overallPct" class="pct-label">0%</span>
+        </div>
+        <button class="btn icon-btn" id="themeToggle" type="button" title="Toggle Dark / Light Mode">🌙 Dark</button>
+        <button class="btn" id="exportBtn" type="button" title="Download progress backup JSON">Backup</button>
+        <label class="btn import-label" title="Restore progress JSON">
+          Restore <input type="file" id="importInput" accept="application/json" hidden />
+        </label>
+      </div>
+    </div>
+
+    <nav class="mode-nav" aria-label="Study views">
+      <div class="mode-nav-inner">
+        <div class="nav-tabs">
+          <button class="nav-tab active" data-view="roadmap" type="button">Checklist &amp; Lessons</button>
+          <button class="nav-tab" data-view="stories" type="button">v6 Resume Stories</button>
+          <button class="nav-tab" data-view="mock" type="button">Mock Interview Drill</button>
+        </div>
+        <div class="today-badge">
+          <span id="streakMsg">Daily Goal: Tick 3 sub-tasks (15–25 min each)</span>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <!-- ROADMAP VIEW -->
+    <section id="view-roadmap" class="view active">
+      <aside class="sidebar" aria-label="Curriculum Modules">
+        <div class="sidebar-card">
+          <div class="sidebar-head">
+            <h2>8-Week Roadmap</h2>
+            <button class="link-btn" id="resetProgressBtn" type="button">Reset</button>
+          </div>
+          <p class="sidebar-hint">Click a module to jump. Checkboxes save automatically in your browser.</p>
+          <ul id="moduleNavList" class="module-nav"></ul>
+        </div>
+      </aside>
+
+      <div class="content-area">
+        <div class="controls-bar">
+          <div class="search-wrap">
+            <input id="searchInput" type="search" placeholder="Search topic, code, or keyword (e.g. Two Sum, Athena, OSRM, Broadcast, SCD2, Kafka)..." />
+          </div>
+          <div class="filter-pills" id="filterPills">
+            <button class="pill active" data-filter="all" type="button">All</button>
+            <button class="pill" data-filter="r1" type="button">Round 1 (Theory/SQL)</button>
+            <button class="pill" data-filter="r2" type="button">Round 2 (Coding/Arch)</button>
+            <button class="pill" data-filter="python" type="button">Python Arrays</button>
+            <button class="pill" data-filter="v6" type="button">v6 Stories</button>
+            <button class="pill" data-filter="pending" type="button">Unchecked Only</button>
+          </div>
+        </div>
+
+        <div class="quick-banner" id="studyTipBanner">
+          <div>
+            <strong>How to study without videos:</strong> Open any sub-task below → read the <em>Step-by-Step Intuition &amp; Dry Run</em> → read the <em>Spoken Answer</em> aloud once → trace the short code → click <strong>Mark Complete</strong>.
+          </div>
+          <div class="banner-btns">
+            <button class="btn sm" id="expandAllBtn" type="button">Expand Visible</button>
+            <button class="btn sm" id="collapseAllBtn" type="button">Collapse All</button>
+          </div>
+        </div>
+
+        <div id="modulesContainer" class="modules-stack"></div>
+      </div>
+    </section>
+
+    <!-- V6 RESUME STORIES CHEAT SHEET -->
+    <section id="view-stories" class="view">
+      <div class="stories-wrap">
+        <div class="section-intro">
+          <h2>v6 Resume Stories &amp; Architecture Cheat Sheet</h2>
+          <p>Memorize these 5 verified stories cold. Zero contradictions with your <code>v6</code> PDF—focused strictly on your verified AWS, PySpark, Databricks, SQL, and Kafka Basics stack.</p>
+        </div>
+        <div id="storiesContainer" class="stories-grid"></div>
+      </div>
+    </section>
+
+    <!-- MOCK INTERVIEW DRILL -->
+    <section id="view-mock" class="view">
+      <div class="mock-wrap">
+        <div class="mock-toolbar">
+          <div>
+            <h2>Mock Interview Flashcard Drill</h2>
+            <p class="muted">Test recall out loud before checking the answer. Filter by Round 1, Round 2, or Unchecked topics.</p>
+          </div>
+          <div class="mock-controls">
+            <select id="mockCategory" aria-label="Mock drill category">
+              <option value="all">All Topics (Mixed)</option>
+              <option value="r1">Round 1 Focus (Theory &amp; Concepts)</option>
+              <option value="r2">Round 2 Focus (Live Coding &amp; Architecture)</option>
+              <option value="python">Python Arrays / Dicts / Strings</option>
+              <option value="v6">v6 Resume Stories Only</option>
+              <option value="pending">Only Unchecked Sub-Tasks</option>
+            </select>
+            <button class="btn primary" id="nextCardBtn" type="button">Next Random Question ↻</button>
+          </div>
+        </div>
+
+        <div id="mockCardHost" class="mock-card"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Data Engineer Prep Hub · Built for Resume v6 &amp; 2-Month Interview Sprint · Progress auto-saved locally in browser</p>
+  </footer>
+
+  <script src="data_part1.js"></script>
+  <script src="data_part2.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
