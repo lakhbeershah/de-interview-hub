@@ -1,473 +1,386 @@
-// Modules 4 - 8 + v6 Resume Stories Cheat Sheet
-// 100% aligned strictly to Resume v6 & Accenture ATCI-5785027
+// Part 2 of Question-Wise Data Engineer Interview Hub (v6 + Accenture JD)
+// Topics 4-7: Data Modeling (5 Qs), AWS & v6 Projects (8 Qs), Kafka Basics (2 Qs), Behavioral & HR (5 Qs) = 20 Qs (Total 56 Qs)
 
 window.PREP_MODULES_PART2 = [
   {
-    id: "m4",
-    week: "Week 4 · Module 4",
-    title: "AWS v6 Stack, Amazon Athena & Project 1 + 2 Deep Dives",
-    goal: "Speak confidently through every AWS service on v6 (S3, Glue, Athena, Lambda, EventBridge, Redshift, Location Service, internal ECS OSRM, IAM, CloudWatch) and both enterprise projects.",
+    id: "modeling",
+    week: "Topic 4 · 5 Questions",
+    title: "Data Modeling, Redshift Medallion & Warehousing Q&A",
+    goal: "Explain your Redshift Medallion layers, Snowflake Schema, SCD Type 1/2, and incremental/idempotent loads like a senior DE.",
     tasks: [
       {
         id: "4.1",
         round: "r1",
-        tags: [],
-        mins: "20 min",
-        title: "4.1 Amazon S3 (Partitioning, Parquet, Lifecycle) & Amazon Athena (Querying S3)",
-        spoken: "We store raw and refined layers on Amazon S3 using Hive-style date partitions like /year=YYYY/month=MM/day=DD/ and columnar Parquet format for compression and predicate pushdown. On top of S3 Refined Parquet files, we use Amazon Athena—serverless pay-per-TB-scanned SQL—for quick ad-hoc data validation and troubleshooting without spinning up Redshift compute.",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q37. Explain the Medallion Architecture you built in Amazon Redshift (Staging -> Conformed -> Reporting).",
+        spoken: "In our pharma analytics warehouse on Amazon Redshift, we organize data across three logical layers following Medallion Architecture. First is the Staging Layer (Bronze equivalent), which receives raw ingested data via Lambda COPY commands straight from our Refined S3 bucket—we keep schemas faithful to source for auditability. Second is the Conformed Layer (Silver equivalent), where stored procedures deduplicate records, apply business rules, enforce SCD Type 1 and Type 2 history, and validate referential integrity across 20+ tables. Third is the Reporting Layer (Gold equivalent), modeled as a Snowflake Schema with pre-joined business metrics and aggregated views built specifically so Tableau dashboards load fast.",
         intuition: [
-          "<strong>Why Athena is on your <code>v6</code> resume:</strong> In Project 1, once AWS Glue writes cleaned <strong>Parquet</strong> files to <code>S3 Refined</code>, engineers/analysts run quick SQL checks directly on S3 via <strong>Athena</strong> (integrated with Glue Data Catalog).",
-          "<strong>How Athena stays fast & cheap:</strong> Partition pruning (<code>WHERE year='2026' AND month='12'</code>) + Columnar Parquet (scans only selected columns instead of entire CSV rows—cuts scan size by 70–90%!)."
+          "<strong>3 Layers to recite smoothly:</strong> <strong>Staging</strong> (raw COPY landing) &rarr; <strong>Conformed</strong> (dedup + SCD Type 1/2 + business rules) &rarr; <strong>Reporting</strong> (Snowflake Schema powering Tableau).",
+          "<strong>Why 3 layers:</strong> Isolates bad upstream source changes from crashing executive Tableau dashboards!"
         ],
-        codeLang: "Athena SQL",
-        code: `-- External table pointing to S3 Refined Parquet (registered in Glue Data Catalog)
-SELECT territory_id, COUNT(*) AS rows_loaded
-FROM pharma_refined_db.sales_calls_parquet
-WHERE year = '2026' AND month = '12'   -- Partition pruning saves Athena scan cost!
-GROUP BY territory_id;`,
-        trap: "Interviewer Trap: 'Athena vs Redshift—when do you use which?' Answer: Athena is serverless ad-hoc SQL directly on S3 for infrequent/validation queries; Redshift is a dedicated MPP data warehouse for sub-second concurrent Tableau dashboards and complex stored procedures."
+        codeLang: "sql",
+        code: `-- Staging -> Conformed -> Reporting inside Redshift schemas:
+-- 1. COPY INTO stg_claims FROM 's3://refined/claims/' IAM_ROLE '...' FORMAT AS PARQUET;
+-- 2. CALL sp_load_conformed_claims();   -- Dedup + SCD Type 2
+-- 3. CALL sp_refresh_rpt_sales_star();  -- Snowflake Schema dims/facts for Tableau`,
+        trap: "Follow-up: Why transform inside Redshift (ELT) for Project 1 instead of doing everything in Glue? For massive relational multi-table joins across 20+ warehouse tables, Redshift MPP SQL is super fast once Glue cleans nulls/types."
       },
       {
         id: "4.2",
         round: "r1",
-        tags: [],
-        mins: "20 min",
-        title: "4.2 AWS Glue (DPUs, DynamicFrame vs Spark DF, Catalog, Bookmarks) & Lambda Limits",
-        spoken: "AWS Glue is our serverless Spark ETL engine billed by DPUs (1 G.1X worker = 4 vCPUs, 16 GB RAM). While DynamicFrame handles messy JSON schemas cleanly, I convert to Spark DataFrame via .toDF() for heavy PySpark joins, window functions, and partitioning optimizations. AWS Lambda has a strict 15-minute timeout and 10 GB memory limit, so I use Lambda strictly for lightweight triggers, API calls, and Redshift COPY orchestration—never heavy multi-GB ETL.",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q38. What is the difference between Star Schema and Snowflake Schema, and why did you use Snowflake Schema?",
+        spoken: "In a Star Schema, a central Fact table connects directly to flat, denormalized Dimension tables—so queries need fewer joins and run super fast, though dimensions repeat redundant hierarchy attributes like region or category names. In a Snowflake Schema, large Dimension tables are normalized into sub-dimension hierarchies—for example Doctor splits into Clinic, Specialty, and Territory sub-dimensions. We used Snowflake Schema in our Redshift Reporting layer because pharma hierarchies—doctors, hospitals, brick territories, and therapeutic specialties—share complex many-to-many lookups across multiple fact tables, so normalizing sub-dimensions eliminated update anomalies and saved storage while DISTKEY/SORTKEY kept Tableau queries fast.",
         intuition: [
-          "<strong>Glue Bookmarks vs Watermark:</strong> Glue Job Bookmarks auto-track which S3 files were already processed (great for append-only drops). If late-arriving updates overwrite keys, use an explicit timestamp/date watermark + idempotent merge.",
-          "<strong>When NOT to use Lambda:</strong> Anything running >15 mins or processing >1–2 GB in memory belongs in AWS Glue or Databricks, never Lambda."
+          "<strong>Star Schema:</strong> Denormalized dims, fewer joins, faster simple reads, minor data redundancy.",
+          "<strong>Snowflake Schema:</strong> Normalized sub-dimensions, saves space, avoids duplicate hierarchy updates across shared pharma dims."
         ],
-        codeLang: "PySpark (Glue)",
-        code: `# Typical Glue job structure: DynamicFrame -> Spark DF -> Partitioned Parquet
-dyf = glueContext.create_dynamic_frame.from_catalog(
-    database="pharma_raw_db", table_name="sales_raw"
-)
-df = dyf.toDF()  # Convert to Spark DataFrame for full Catalyst & PySpark optimization
-df_clean = df.dropna(subset=["doctor_id", "call_date"])
-df_clean.write.mode("overwrite").partitionBy("call_date").parquet("s3://pharma-refined/calls/")`,
-        trap: "Interviewer Trap: 'Difference between G.1X and G.2X workers in AWS Glue?' Answer: G.1X gives 1 DPU (4 vCPU, 16 GB RAM); G.2X gives 2 DPUs (8 vCPU, 32 GB RAM) used when wide shuffles or joins hit memory pressure."
+        codeLang: "",
+        code: "",
+        trap: "Rule: In reporting BI tools like Tableau, too many snowflake hops can slow reads if DISTKEY isn't aligned—mention you aligned Redshift keys + pre-aggregated reporting views!"
       },
       {
         id: "4.3",
-        round: "r2",
+        round: "r1",
         tags: ["v6"],
-        mins: "20 min",
-        title: "4.3 Deep Dive — v6 Project 1: Event-Driven S3 -> Glue -> Athena -> Lambda COPY -> Redshift",
-        spoken: "In Project 1 (2021–2025), multi-source files land in our S3 Raw bucket, automatically triggering email notifications and AWS Glue jobs for schema cleaning, null handling, and partitioned Parquet conversion into S3 Refined. That enables ad-hoc SQL checks in Amazon Athena while triggering an AWS Lambda function that runs a parallel Redshift COPY command into our Staging, Conformed, and Reporting Snowflake Schema layers for Tableau—cutting query times 70% and cloud costs up to 20%.",
+        mins: "5 min",
+        title: "Q39. What is SCD Type 1 vs SCD Type 2? How do you implement SCD Type 2 in SQL / Redshift?",
+        spoken: "Slowly Changing Dimensions track how dimension attributes change over time. SCD Type 1 simply overwrites the old value with the latest value—for example fixing a spelling mistake in a doctor's name where history doesn't matter. SCD Type 2 preserves full historical accuracy by inserting a brand-new row with a new surrogate key, setting the old row's is_current flag to false and end_date to today, and opening the new row with is_current = true and end_date = '9999-12-31'. We need SCD Type 2 whenever historical reporting depends on what territory a sales rep or doctor belonged to last quarter rather than today.",
         intuition: [
-          "<strong>Walk through the 5 exact hops cleanly:</strong>",
-          "1. <strong>S3 Raw Arrival:</strong> Triggers automated email alert + AWS Glue ETL job.",
-          "2. <strong>Glue Cleaning:</strong> Handles nulls, standardizes columns, writes partitioned <strong>Parquet</strong> to <code>S3 Refined</code>.",
-          "3. <strong>Athena Validation:</strong> Analysts/engineers can immediately query <code>S3 Refined</code> Parquet via Athena.",
-          "4. <strong>Lambda Trigger -> Redshift COPY:</strong> S3 Refined arrival fires Lambda, which triggers Redshift <code>COPY</code> (loads Parquet slices in parallel across compute nodes—way faster than row-by-row INSERTs!).",
-          "5. <strong>Redshift Medallion + Tableau:</strong> Stored procedures run SCD Type 1 & 2 updates across <code>Staging -> Conformed -> Reporting</code> (Snowflake Schema) for Tableau."
+          "<strong>Type 1:</strong> Overwrite (no history). <strong>Type 2:</strong> Expire old row (<code>is_current=false, end_dt=today</code>) + Insert new row (<code>is_current=true, end_dt='9999-12-31'</code>).",
+          "<strong>Detecting real changes fast:</strong> Compare an <code>MD5</code>/<code>SHA2</code> hash of tracked columns instead of writing 15 <code>OR a != b</code> checks!"
         ],
-        codeLang: "Redshift COPY",
-        code: `-- Executed via IAM Role (never hardcoded AWS keys!)
-COPY staging.stg_sales_calls
-FROM 's3://pharma-refined/calls/year=2026/month=12/'
-IAM_ROLE 'arn:aws:iam::123456789012:role/RedshiftS3ReadRole'
-FORMAT AS PARQUET;`,
-        trap: "Interviewer Trap: 'How did you reduce AWS costs by up to 20%?' Answer: (1) Right-sizing Glue DPUs & enabling Auto Scaling instead of over-provisioned static clusters, (2) Writing compressed Parquet instead of raw CSV, (3) Cutting Redshift query runtime by 70% to avoid scaling up nodes."
+        codeLang: "sql",
+        code: `-- 2-Step Atomic SCD Type 2 in Redshift (inside BEGIN ... COMMIT):
+BEGIN TRANSACTION;
+
+-- Step 1: Expire active rows whose attributes changed
+UPDATE dim_doctor d
+SET end_date = CURRENT_DATE - 1, is_current = FALSE
+FROM stg_doctor s
+WHERE d.doctor_id = s.doctor_id
+  AND d.is_current = TRUE
+  AND d.row_hash <> s.row_hash;
+
+-- Step 2: Insert brand-new & updated versions
+INSERT INTO dim_doctor (doctor_id, territory, row_hash, start_date, end_date, is_current)
+SELECT s.doctor_id, s.territory, s.row_hash, CURRENT_DATE, '9999-12-31', TRUE
+FROM stg_doctor s
+LEFT JOIN dim_doctor d ON s.doctor_id = d.doctor_id AND d.is_current = TRUE
+WHERE d.doctor_id IS NULL OR d.row_hash <> s.row_hash;
+
+COMMIT;`,
+        trap: "Wrap UPDATE + INSERT inside BEGIN ... COMMIT so Tableau never reads a doctor with zero active rows mid-refresh!"
       },
       {
         id: "4.4",
-        round: "r2",
-        tags: ["v6"],
-        mins: "25 min",
-        title: "4.4 Deep Dive — v6 Project 2: Sales Rep Route Optimization (EventBridge + OSRM + Glue + Salesforce)",
-        spoken: "In my current Route Optimization project (2025–Present), Amazon EventBridge triggers both monthly full refreshes and incremental hourly re-optimization runs. Lambda and SQL pull Dynamic Targeting, Opportunity, email/call history, addresses, and Veeva feeds from Redshift. We geocode doctor, hospital, and rep addresses via Amazon Location Service, call an internal ECS-hosted OSRM routing service to get drive-time matrices without hitting paid API rate limits, tune Glue PySpark jobs to prep Staging-to-Refined inputs for an upstream greedy model, and sync final visit schedules to Salesforce Territory Manager.",
+        round: "r1",
+        tags: [],
+        mins: "4 min",
+        title: "Q40. What is a Fact vs Dimension table, and what are the 3 types of Fact tables?",
+        spoken: "A Fact table stores measurable business events or numbers—like sales calls, claim amounts, or call duration—along with foreign keys pointing to Dimensions, and grows rapidly every day. A Dimension table stores descriptive business context—who, what, where, and when—such as Doctor, Product, Territory, and Calendar Date. There are three Fact types: Transactional facts (one row per event, e.g., every doctor visit), Periodic Snapshot facts (summary at fixed intervals, e.g., monthly sales metrics), and Accumulating Snapshot facts (tracks lifecycle milestones like order placed -> shipped -> delivered updated as stages complete).",
         intuition: [
-          "<strong>Notice the safe, honest boundaries on <code>v6</code>:</strong>",
-          "• <strong>Did you manage the ECS cluster?</strong> Say clearly: 'Another internal service hosted OSRM on ECS; I owned integrating our pipeline off paid Location Service distance APIs to consume the ECS OSRM endpoint.'",
-          "• <strong>Did you invent the optimization math?</strong> Say clearly: 'Our pipeline processed and refined all inputs (DT, Opportunity, Veeva, OSRM travel times) in AWS Glue PySpark feeding the upstream greedy optimization model, and synced schedules back into Salesforce Territory Manager.'",
-          "• <strong>Why BOTH monthly + hourly triggers?</strong> Monthly handles full territory realignment; incremental/hourly picks up rep schedule overrides or cancellations quickly."
+          "<strong>Fact = Verbs / Numbers (tall, billions of rows).</strong>",
+          "<strong>Dimension = Nouns / Context (wide, fewer rows, descriptive).</strong>"
         ],
-        codeLang: "Pipeline Flow",
-        code: `EventBridge (Monthly Cron + Hourly Incremental)
-   └─> Lambda + SQL (extract DT, Opportunity, Email/Call, Address, Veeva from Redshift)
-         └─> Amazon Location Service (Geocode addresses -> lat/long)
-               └─> Internal ECS OSRM Service (Drive-time matrix -> saves API limits/cost!)
-                     └─> AWS Glue PySpark (Partitioning/Caching/Broadcast -> Staging->Refined)
-                           └─> Upstream Greedy Model -> Salesforce Territory Manager Schedules`,
-        trap: "Interviewer Trap: 'Why switch distance calculation from AWS Location Service to OSRM while keeping Location Service for geocoding?' Answer: Geocoding happens once per unique new address (low API volume), whereas N x M distance matrices between reps and hundreds of doctors explode API calls and cost—self-hosted OSRM removes those API rate limits."
+        codeLang: "",
+        code: "",
+        trap: "What is a Factless Fact Table? A table recording events with no numeric measure (e.g., recording which doctors attended an event—only foreign keys!)."
       },
       {
         id: "4.5",
-        round: "r2",
-        tags: [],
-        mins: "15 min",
-        title: "4.5 IAM Access Denied Debugging & Small Parquet File Compaction",
-        spoken: "When an AWS pipeline fails with Access Denied, I check CloudWatch logs for the exact IAM role and denied action, then verify three layers: the IAM Role policy, the S3 Bucket policy, and any KMS key policy if the bucket uses SSE-KMS. For thousands of tiny Parquet files slowing down Glue/Athena, I run a scheduled PySpark compaction job using coalesce or AQE to write ~128MB–256MB Parquet files.",
+        round: "r1",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q41. Full Load vs Incremental Load (Watermark) — how do you make a pipeline idempotent on re-runs?",
+        spoken: "Full load truncates and reloads the entire dataset each run, which only works for tiny dimension tables under a few MB. For large 100GB+ datasets, we use Incremental Load tracked via a high-watermark column like updated_at—pulling only changed records since the last successful run. To keep the pipeline strictly idempotent so re-running a failed batch never creates duplicate rows, I either overwrite only the target date partition dynamically, or load into staging and run an atomic DELETE + INSERT (or MERGE) keyed on business primary IDs before advancing the watermark.",
         intuition: [
-          "<strong>Tiny Files Problem:</strong> 10,000 tiny 100KB Parquet files create huge S3 LIST overhead and 10,000 Spark tasks. Compacting them into ~128MB–256MB files restores fast columnar speed."
+          "<strong>Definition of Idempotency:</strong> Running the same pipeline 1 time or 5 times for the same date produces the <strong>exact same table state with 0 duplicates</strong>!",
+          "<strong>Real safeguard:</strong> Look back 1–2 days (sliding watermark window) before merging to catch late-arriving records safely."
         ],
-        codeLang: "Debug Steps",
-        code: `# Access Denied 3-Step Checklist:
-1. Check CloudWatch Logs -> find exact failing Role + Action (e.g., s3:GetObject or kms:Decrypt)
-2. Check IAM Role Policy -> ensure least-privilege permission exists
-3. Check S3 Bucket Policy + KMS Key Policy -> cross-service/encrypted reads often fail on missing kms:Decrypt!`,
-        trap: "Interviewer Trap: 'Never fix Access Denied by attaching AdministratorAccess in prod—always add only the specific least-privilege S3/KMS/Redshift action needed.'"
+        codeLang: "sql",
+        code: `-- Idempotent Redshift Partition/Batch Swap:
+BEGIN;
+DELETE FROM fact_calls WHERE call_date >= '2026-12-20';
+INSERT INTO fact_calls SELECT * FROM stg_calls WHERE call_date >= '2026-12-20';
+COMMIT;`,
+        trap: "What happens if an upstream API delivers Tuesday's delayed file on Thursday? Your watermark sliding lookback or partition-based upsert catches it automatically!"
       }
     ]
   },
   {
-    id: "m5",
-    week: "Week 5 · Module 5",
-    title: "PySpark Optimization, Databricks & Step Functions Migration",
-    goal: "Master PySpark internals, tuning (Partitioning, Caching, Broadcast Joins), live PySpark DataFrame coding, Delta Lake basics, and your Step Functions -> Databricks story.",
+    id: "aws",
+    week: "Topic 5 · 8 Questions",
+    title: "AWS Stack, Amazon Athena & Resume v6 Projects Q&A",
+    goal: "Walk through Projects 1 & 2, OSRM on ECS, Athena S3 cost tuning, Lambda vs Glue, and CloudWatch/IAM cleanly.",
     tasks: [
       {
         id: "5.1",
         round: "r1",
-        tags: [],
-        mins: "20 min",
-        title: "5.1 Spark Architecture (Driver, Executor, DAG), Lazy Eval & Narrow vs Wide Transforms",
-        spoken: "Apache Spark uses a Driver (creates the SparkSession and builds the logical/physical DAG) and distributed Worker Executors (which process data partitions in parallel). Transformations like filter() and select() are lazy—Spark optimizes the whole plan until an Action like write() or count() triggers execution. Narrow transforms like filter() stay within one partition, whereas Wide transforms like groupBy() or join() trigger an expensive network Shuffle.",
+        tags: ["v6"],
+        mins: "6 min",
+        title: "Q42. Walk me through Project 1 end-to-end: Multi-source S3 -> Email Alert -> Glue -> Refined S3 -> Lambda COPY -> Redshift -> Tableau.",
+        spoken: "In Project 1, multiple upstream vendor and pharma source systems drop raw CSV and JSON feeds into our Amazon S3 Raw bucket. As soon as a new file lands, an S3 Event Notification triggers an operational status email alert and kicks off an AWS Glue ETL job. Inside Glue, using PySpark and explicit schemas, we standardize date/string formats, handle NULL values, quarantine malformed records, and write partitioned Parquet files into our Refined S3 bucket. That refined write triggers an AWS Lambda function that executes an Amazon Redshift COPY command from S3 into our Redshift Staging layer using IAM role auth—never slow row-by-row inserts. From there, Redshift stored procedures transform data through Staging, Conformed, and a Snowflake Schema Reporting layer powering Tableau.",
         intuition: [
-          "<strong>Hierarchy to memorize:</strong> <code>Application -> Job (per Action) -> Stage (cut at every Shuffle) -> Task (1 partition on 1 CPU core)</code>.",
-          "<strong>RDD vs DataFrame:</strong> Always use DataFrames—DataFrames have schema so Spark's Catalyst Optimizer and Tungsten binary engine run ~10x faster than raw Python RDDs."
+          "<strong>Trace the exact chain smoothly:</strong> Raw S3 &rarr; S3 Event (Email + Glue trigger) &rarr; Glue clean &amp; Null handling &rarr; Refined S3 (Parquet) &rarr; Lambda triggers Redshift <code>COPY</code> &rarr; Medallion (Staging/Conformed/Reporting) &rarr; Tableau.",
+          "<strong>Why COPY via Lambda instead of JDBC insert:</strong> Redshift <code>COPY</code> reads S3 files in parallel across all slices, orders of magnitude faster than row inserts!"
         ],
-        codeLang: "Concept Map",
-        code: `Narrow (Fast, No Shuffle):  filter(), select(), withColumn(), map()
-Wide   (Slow, Shuffle):     groupBy(), join(), distinct(), repartition(), Window.partitionBy()`,
-        trap: "Interviewer Trap: 'Why does Spark wait until an Action to run?' Because Lazy Evaluation lets Catalyst push filters down to Parquet/S3 and prune unused columns BEFORE reading any bytes from disk."
+        codeLang: "sql",
+        code: `-- Executed by AWS Lambda inside Redshift:
+COPY stg.pharma_claims
+FROM 's3://company-refined/claims/dt=2026-12-24/'
+IAM_ROLE 'arn:aws:iam::123456789012:role/RedshiftS3ReadRole'
+FORMAT AS PARQUET;`,
+        trap: "Follow-up: Why not run Lambda directly on 50 GB raw files instead of Glue? Lambda caps at 15 min runtime and 10 GB RAM—Glue handles distributed multi-GB cleaning."
       },
       {
         id: "5.2",
         round: "r1",
         tags: ["v6"],
-        mins: "20 min",
-        title: "5.2 PySpark Optimization: Partitioning (repartition vs coalesce), Caching & Broadcast Joins",
-        spoken: "To tune PySpark jobs, I use repartition(N) when increasing partitions or balancing skewed data via full shuffle, and coalesce(N) when reducing partitions before writing to avoid an extra shuffle. For joining a large fact table with a small dimension table (<10MB default / tunable up to ~100MB), I use F.broadcast() to eliminate shuffling the huge fact table. And I only call cache() when a DataFrame is reused multiple times, unpersisting it afterward.",
+        mins: "6 min",
+        title: "Q43. Walk me through Project 2: Sales Rep Route Optimization (EventBridge -> Viva + Redshift -> OSRM on ECS -> Greedy/TSP -> Salesforce).",
+        spoken: "My second core project is an automated Sales Rep Route Optimization engine for pharma field reps visiting doctors and hospitals. We run two schedules via Amazon EventBridge: a monthly full optimization pipeline and a daily incremental re-optimization pipeline whenever reps update call requests or availability. On trigger, Lambda and AWS Glue PySpark extract dynamic targeting, doctor call opportunities, emails, hospital locations, and Territory Manager home addresses from Amazon Redshift and partner Viva feeds. We geocode addresses with AWS Location Service and compute real road distance/travel-time matrices using an OSRM routing engine deployed on Amazon ECS. Those refined matrices feed our Python optimization model using Greedy nearest-neighbor heuristics with constraint checks to build daily visit schedules pushed straight back into the Territory Manager module inside Salesforce.",
         intuition: [
-          "<strong>This bullet is literally in your <code>v6</code> Skills & Project 2!</strong> Expect direct questions on all three:",
-          "• <strong><code>repartition(N)</code> vs <code>coalesce(N)</code>:</strong> <code>repartition</code> = full shuffle (increases OR decreases cleanly); <code>coalesce</code> = decrease only, no shuffle (fast before final write, but don't call <code>coalesce(2)</code> right before heavy processing or you'll run on only 2 cores!).",
-          "• <strong>Broadcast Join:</strong> Sends a copy of the small DataFrame to every executor -> local join on huge DataFrame with <strong>0 shuffle</strong>! (Warning: never broadcast a 2GB table or Driver/Executors OOM!)",
-          "• <strong><code>cache()</code> vs <code>persist()</code>:</strong> <code>cache()</code> = <code>MEMORY_AND_DISK</code>. Caching a huge DataFrame used only <em>once</em> wastes RAM and causes GC slowdowns!"
+          "<strong>3 Key Inputs:</strong> Doctor priority/opportunity scores + Doctor/Hospital addresses + Territory Manager (Rep) home address.",
+          "<strong>Why Monthly + Daily pipelines:</strong> Monthly resets full territory plans; Daily EventBridge re-optimizes mid-month rep updates quickly.",
+          "<strong>Algorithm answer:</strong> Mention <strong>Greedy Nearest-Neighbor + Priority Weighting + Daily Shift Constraints</strong> (realistic, fast in seconds per territory!)."
         ],
-        codeLang: "PySpark",
-        code: `from pyspark.sql import functions as F
-
-# 1. Broadcast small lookup table (zero shuffle of big fact table!)
-enriched = big_fact.join(F.broadcast(small_dim), on="territory_id", how="left")
-
-# 2. Cache ONLY when reused across multiple outputs, then unpersist
-enriched.cache()
-enriched.filter(F.col("status") == "OK").coalesce(8).write.parquet("s3://refined/ok/")
-enriched.filter(F.col("status") == "BAD").write.parquet("s3://quarantine/bad/")
-enriched.unpersist()`,
-        trap: "Interviewer Trap: 'What is Spark 3+ AQE (Adaptive Query Execution)?' Answer: AQE re-optimizes the physical plan at runtime—auto-coalescing tiny shuffle partitions, converting Sort-Merge Join to Broadcast Join if one side filters down small, and splitting skewed partitions automatically."
+        codeLang: "text",
+        code: `EventBridge (Monthly / Daily Schedule)
+  -> Extract Redshift + Viva DT / Opportunity Data (Lambda & SQL)
+  -> Geocode Lat/Long (AWS Location Service)
+  -> Road Distance & Time Matrix (OSRM Docker on Amazon ECS)
+  -> Glue PySpark Staging & Refined Matrix
+  -> Route Optimization Model (Greedy + Priority Constraints)
+  -> Push Final Visit Schedules -> Salesforce (Territory Manager UI)`,
+        trap: "Follow-up: Why route optimization instead of straight-line Haversine distance? Straight-line distance ignores highways, rivers, and real driving speed—OSRM calculates true road drive time!"
       },
       {
         id: "5.3",
-        round: "r2",
-        tags: [],
-        mins: "25 min",
-        title: "5.3 PySpark Coding Pattern 1: Explicit StructType, Bad-Record Quarantine & Parquet Write",
-        spoken: "In production PySpark, I avoid inferSchema=True because it reads the whole file twice and guesses types inconsistently. Instead, I pass an explicit StructType schema with PERMISSIVE mode and _corrupt_record so malformed vendor rows are routed to a quarantine S3 path while clean rows write as partitioned Parquet.",
+        round: "r1",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q44. Why did you move road distance/time calculations from AWS Location Service to OSRM running on Amazon ECS?",
+        spoken: "Initially we used AWS Location Service for both geocoding addresses to latitude/longitude and calculating travel matrices between doctors and hospitals. However, during monthly territory-wide re-optimization across thousands of doctor-pair combinations per rep, AWS Location Service's API rate limits and per-matrix request costs became a bottleneck. So we kept AWS Location Service strictly for one-time address geocoding and deployed the open-source OSRM (Open Source Routing Machine) engine containerized inside Amazon ECS Fargate with regional OpenStreetMap road graphs loaded in memory. Calling our internal ECS endpoint eliminated external API throttling, lowered compute costs drastically, and computed travel matrices in milliseconds.",
         intuition: [
-          "<strong>Memorize this 4-step pattern:</strong> <code>StructType -> spark.read.option('mode','PERMISSIVE').schema(s).csv(...) -> split _corrupt_record IS NULL vs NOT NULL -> write Parquet</code>."
+          "<strong>Two clear business wins:</strong> Eliminated AWS Location Service API throttling limits + cut recurring per-call API billing!",
+          "<strong>Tech clarity:</strong> OSRM runs in Docker on <strong>Amazon ECS</strong> inside our VPC for sub-10ms internal calls."
         ],
-        codeLang: "PySpark",
-        code: `from pyspark.sql import functions as F
-from pyspark.sql.types import StructType, StructField, StringType, DoubleType
-
-schema = StructType([
-    StructField("order_id", StringType(), False),
-    StructField("amount", DoubleType(), True),
-    StructField("order_date", StringType(), True),
-    StructField("_corrupt_record", StringType(), True),
-])
-
-raw = (spark.read.option("header", True)
-       .option("mode", "PERMISSIVE")
-       .option("columnNameOfCorruptRecord", "_corrupt_record")
-       .schema(schema).csv("s3://raw/orders.csv"))
-
-raw.cache()
-raw.filter(F.col("_corrupt_record").isNotNull()).write.mode("append").parquet("s3://quarantine/orders/")
-(raw.filter(F.col("_corrupt_record").isNull()).drop("_corrupt_record")
-    .write.mode("overwrite").partitionBy("order_date").parquet("s3://refined/orders/"))
-raw.unpersist()`,
-        trap: "Interviewer Trap: Remember to drop '_corrupt_record' before writing clean data to Silver/Refined, and unpersist raw after splitting!"
+        codeLang: "",
+        code: "",
+        trap: "Follow-up: How did you update map roads in OSRM? Periodic rebuild/refresh of the OSM PBF graph container image on ECS."
       },
       {
         id: "5.4",
-        round: "r2",
-        tags: [],
-        mins: "25 min",
-        title: "5.4 PySpark Coding Pattern 2: Flatten JSON, Window Dedup, Top-N & Left Anti Join",
-        spoken: "To flatten nested arrays in PySpark, I use explode_outer so records with empty or null arrays aren't dropped like inner explode does. For dedup and Top-N, I define a Window.partitionBy().orderBy() spec and filter on row_number() or dense_rank(). To find unmatched rows cleanly, I use how='left_anti' instead of NOT IN.",
+        round: "r1",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q45. How does AWS Glue work? Explain DPUs, Crawler/Catalog, DynamicFrame vs Spark DataFrame, and Bookmarks.",
+        spoken: "AWS Glue is Amazon's serverless Spark ETL service where we pay per DPU—Data Processing Unit, where 1 standard G.1X worker gives 4 vCPUs and 16 GB RAM—without managing clusters. Glue Data Catalog acts as our central metadata hive holding S3 table schemas so Glue, Athena, and Redshift Spectrum query seamlessly. Inside Glue PySpark scripts, AWS provides DynamicFrame alongside standard Spark DataFrames: DynamicFrame handles messy schemaless JSON cleanly with ResolveChoice, whereas Spark DataFrame has Catalyst optimizations and richer APIs, so I convert DynamicFrame to DF cleanly via .toDF() for joins and tuning. Finally, Glue Job Bookmarks track already-processed S3 file timestamps so incremental runs avoid re-reading old files.",
         intuition: [
-          "<strong>Pass join column as a string (<code>on='doctor_id'</code>)</strong>—if you write <code>df1.id == df2.id</code>, PySpark keeps TWO duplicate <code>id</code> columns in the result!"
+          "<strong>Glue G.1X DPU =</strong> 4 vCPU, 16 GB RAM (G.2X = 8 vCPU, 32 GB RAM for heavy shuffles).",
+          "<strong>Bookmarks gotcha:</strong> Only track immutable S3 objects by prefix/modification timestamp — disable if reprocessing backdated folders!"
         ],
-        codeLang: "PySpark",
-        code: `from pyspark.sql import functions as F
-from pyspark.sql.window import Window
-
-# 1. Flatten JSON arrays without losing empty-array rows
-flat = df.withColumn("item", F.explode_outer("items")) \\
-         .select("order_id", F.col("item.sku").alias("sku"), F.col("item.qty").alias("qty"))
-
-# 2. Deduplicate keeping latest row
-w = Window.partitionBy("doctor_id").orderBy(F.col("updated_at").desc(), F.col("event_id").desc())
-dedup = df.withColumn("rn", F.row_number().over(w)).filter(F.col("rn") == 1).drop("rn")
-
-# 3. Find rows in A missing from B (Left Anti Join)
-missing = df_a.join(df_b, on="doctor_id", how="left_anti")
-
-# 4. Spark SQL is equally valid in Round 2!
-df.createOrReplaceTempView("calls")
-res = spark.sql("SELECT territory_id, SUM(call_count) AS total FROM calls GROUP BY 1")`,
-        trap: "Interviewer Trap: In live PySpark coding, if you forget a PySpark method name (like datediff or coalesce), you can legitimately register createOrReplaceTempView() and write Spark SQL!"
+        codeLang: "python",
+        code: `dyf = glueContext.create_dynamic_frame.from_catalog(
+    database="pharma_raw", table_name="claims",
+    transformation_ctx="claims_src" # Required for Job Bookmarks!
+)
+df = dyf.toDF() # Convert to native Spark DF for Catalyst optimization`,
+        trap: "Follow-up: Why pass transformation_ctx when using Glue Bookmarks? Glue tracks bookmark state keyed strictly by each source's transformation_ctx string!"
       },
       {
         id: "5.5",
-        round: "r2",
-        tags: [],
-        mins: "20 min",
-        title: "5.5 Spark Troubleshooting: Data Skew (99% Stuck), Driver OOM & Executor OOM",
-        spoken: "If a Spark job stalls at 99% on one task, I check Spark UI -> Stages -> Summary Metrics to confirm Data Skew (e.g., 199 tasks finish in seconds while 1 task reads 50GB due to NULL keys or one giant key). I fix skew by filtering/isolating NULL keys, turning on AQE skewJoin, or two-stage key salting. Driver OOM happens from collect() or toPandas() on big data; Executor OOM happens from wide shuffles or non-broadcast joins with too little memory.",
+        round: "r1",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q46. What is Amazon Athena and how do you use it on S3 while minimizing query costs?",
+        spoken: "Amazon Athena is a serverless interactive query engine built on Trino/Presto that lets us run standard ANSI SQL directly against raw or refined files stored in Amazon S3 without spinning up any database or loading data into Redshift first. Since Athena charges roughly $5 per terabyte of data scanned, cost optimization is critical. First, I convert raw CSVs to columnar Parquet or ORC with Snappy compression so Athena reads only queried columns instead of full rows. Second, I partition S3 folders by date or region and filter on partition keys in WHERE clauses so Athena skips 95% of unrelated folders. In our workflow, QA engineers and analysts use Athena directly on S3 Refined data for fast validation before Redshift reporting.",
         intuition: [
-          "<strong>Two-Stage Salting in 2 lines:</strong> Add random salt <code>0..N-1</code> to the group key -> partial <code>groupBy(key, salt).agg(...)</code> -> drop salt and do final <code>groupBy(key).agg(...)</code>. Splits 1 giant hot partition across N workers!",
-          "<strong>Avoid Python UDFs:</strong> Regular Python UDFs serialize row-by-row between JVM and Python. Always prefer built-in <code>pyspark.sql.functions</code>."
+          "<strong>Athena Billing Formula:</strong> You pay strictly per <strong>TB scanned</strong> in S3!",
+          "<strong>3 Cost Cutters:</strong> Columnar Parquet/ORC + S3 Partition Pruning + Avoid <code>SELECT *</code>."
         ],
-        codeLang: "PySpark (Skew)",
-        code: `# 1. Never do: df.collect() or df.toPandas() on 100GB -> Driver OOM!
-# 2. Check Spark UI -> Stage Summary -> Max task time vs Median task time
-# 3. Salting skewed key for GROUP BY:
-salted = df.withColumn("salt", (F.rand() * 10).cast("int"))
-step1  = salted.groupBy("territory_id", "salt").agg(F.sum("qty").alias("part_sum"))
-final  = step1.groupBy("territory_id").agg(F.sum("part_sum").alias("total_qty"))`,
-        trap: "Interviewer Trap: 'How do you fix Executor OOM?' (1) Increase shuffle partitions (spark.sql.shuffle.partitions) so each partition is ~128–256MB instead of 2GB, (2) Switch from regular UDFs / unnecessary cache(), (3) Check skew or move to G.2X / slightly higher memoryOverhead."
+        codeLang: "sql",
+        code: `-- Costly: scans all dates and every column
+SELECT * FROM raw_claims;
+
+-- 95%+ cheaper in Athena: hits only Dec 2026 folder & reads 2 Parquet columns
+SELECT doctor_id, SUM(amount)
+FROM refined_claims
+WHERE year = '2026' AND month = '12'
+GROUP BY doctor_id;`,
+        trap: "Follow-up: Did MSICK REPAIR TABLE add new S3 partitions in Athena? Yes—MSCK REPAIR TABLE table_name syncs Hive-style S3 partitions into Glue Data Catalog (or use Partition Projection!)."
       },
       {
         id: "5.6",
-        round: "r2",
+        round: "r1",
         tags: ["v6"],
-        mins: "20 min",
-        title: "5.6 Databricks Lakehouse, Delta ACID & Your Step Functions -> Databricks Migration Story",
-        spoken: "Databricks separates a managed Control Plane (UI, Workflows, Notebooks) from the Data Plane running in our own AWS account, and stores data in Delta Lake—Parquet files backed by a JSON _delta_log enabling ACID transactions, MERGE INTO upserts, and Time Travel. In my Product Metrics pipeline at TCS, the high-volume source data lived in Databricks, and pulling large payloads out to AWS Step Functions hit API rate limits. So I migrated the orchestration from AWS Step Functions into Databricks Workflows—co-locating compute directly with the data, eliminating API limits, and centralizing all job logs in one place.",
+        mins: "4 min",
+        title: "Q47. AWS Lambda vs AWS Glue — when do you pick Lambda over Glue, and what are Lambda's hard limits?",
+        spoken: "AWS Lambda is ideal for lightweight, event-driven orchestration and quick sub-second to few-minute API calls—for instance firing a Redshift COPY SQL trigger when a refined S3 object arrives, calling Salesforce REST endpoints, or validating small config files under a few hundred MB. Its hard limits are 15 minutes max execution time, 10 GB max memory, and 10 GB ephemeral /tmp disk. Whenever I need distributed multi-GB file cleaning, joins, schema enforcement, or Parquet compaction across hundreds of files, I always choose AWS Glue (PySpark), which scales horizontally across Spark workers with zero 15-minute ceiling.",
         intuition: [
-          "<strong>THIS IS YOUR #1 DIFFERENTIATOR STORY ON <code>v6</code>!</strong> Practice saying those exact 3 reasons aloud:",
-          "1. <strong>Data Gravity:</strong> High-volume source team data already lived in Databricks.",
-          "2. <strong>API Limits Fixed:</strong> Pulling large metrics datasets into AWS Step Functions hit API throttling/payload issues.",
-          "3. <strong>Unified Observability:</strong> Moving orchestration to <strong>Databricks Workflows</strong> put compute, retries, and centralized logs in one single platform."
+          "<strong>Memorize Lambda Hard Limits:</strong> <strong>15 min</strong> timeout, <strong>10 GB</strong> RAM, <strong>250 MB</strong> unzipped deployment package (or 10 GB container image).",
+          "<strong>Rule:</strong> Control/Trigger/Small API &rarr; Lambda. Multi-GB ETL/Joins &rarr; Glue."
         ],
-        codeLang: "Delta MERGE",
-        code: `from delta.tables import DeltaTable
-
-target = DeltaTable.forName(spark, "conformed.product_metrics")
-(target.alias("t")
- .merge(updates_df.alias("s"), "t.metric_id = s.metric_id")
- .whenMatchedUpdateAll(condition="s.updated_at > t.updated_at")
- .whenNotMatchedInsertAll()
- .execute())`,
-        trap: "Interviewer Trap: 'What is the difference between plain Parquet and Delta Lake?' Plain Parquet has NO transaction log—concurrent reads/writes fail or leave partial corrupt files. Delta adds _delta_log JSON transactions for ACID, MERGE upserts, schema enforcement, and Time Travel."
+        codeLang: "",
+        code: "",
+        trap: "Follow-up: How can Lambda call Redshift asynchronously without waiting for a 20-minute query? Use AWS Redshift Data API (ExecuteStatement returns query ID immediately!)."
+      },
+      {
+        id: "5.7",
+        round: "r1",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q48. How do you implement monitoring, logging, alerting, and data governance across AWS pipelines?",
+        spoken: "We build observability at both infrastructure and data-quality layers. All Lambda, Glue, and ECS OSRM containers emit structured JSON logs (with run_id, batch_date, and row counts) directly to Amazon CloudWatch Logs. We configure CloudWatch Metric Filters and Alarms paired with EventBridge rules so any Glue failure, Lambda error spike, or SLA breach sends an immediate Amazon SNS alert to our team email/Slack, while failed Lambda events route to an SQS Dead Letter Queue for safe replay. For Data Governance, we enforce S3 server-side encryption (SSE-S3/KMS), IAM least-privilege roles without hardcoded keys, Glue Catalog column schemas, and quarantine buckets for schema-mismatch or null-key records.",
+        intuition: [
+          "<strong>4 Pillars (Matches Accenture JD!):</strong> <strong>CloudWatch</strong> structured logs + <strong>EventBridge/SNS</strong> alerts + <strong>SQS DLQ</strong> + <strong>IAM/KMS/Quarantine</strong> governance.",
+          "<strong>Data Quality check examples:</strong> Row count reconciliation (source vs Redshift), primary-key NULL % threshold, schema drift quarantine."
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Interview bonus: Always tag S3 buckets & Glue jobs with Environment/Project tags for AWS cost attribution!"
+      },
+      {
+        id: "5.8",
+        round: "r1",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q49. How do you debug an IAM Access Denied error in S3/Glue/Redshift, and how do you fix small Parquet files in S3?",
+        spoken: "When an S3 or Redshift COPY job fails with IAM Access Denied, I check four things systematically: first, does the executing IAM Role (Glue or Redshift role, not my personal IAM user!) have both s3:ListBucket on the bucket ARN and s3:GetObject/PutObject on bucket/*; second, if the bucket uses SSE-KMS encryption, does the role also have kms:Decrypt permissions on that KMS key policy; third, check S3 Bucket Policies for explicit Deny statements or VPC endpoint conditions; and fourth verify AWS STS / CloudTrail AccessDenied logs. For the small-file problem on S3—millions of tiny 1 MB files making Athena and Spark slow—we schedule a Glue compaction job that reads small files and rewrites balanced 128–256 MB Parquet files using coalesce() or maxRecordsPerFile.",
+        intuition: [
+          "<strong>Access Denied 4-Check List:</strong> (1) Execution Role ARN &rarr; <code>ListBucket</code> (no <code>/*</code>) + <code>Get/PutObject</code> (with <code>/*</code>), (2) <strong>KMS Key Policy</strong> (`kms:Decrypt`), (3) S3 Bucket Policy explicit Deny, (4) CloudTrail.",
+          "<strong>Target S3 Parquet file size:</strong> <strong>128 MB to 256 MB</strong> per file."
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Common real bug: Granting s3:GetObject on arn:aws:s3:::my-bucket/* WITHOUT granting s3:ListBucket on arn:aws:s3:::my-bucket!"
       }
     ]
   },
   {
-    id: "m6",
-    week: "Week 6 · Module 6",
-    title: "Kafka Basics, Governance, CI/CD, Tableau & Hello App Store",
-    goal: "Lock down the remaining v6 skills (Apache Kafka Basics, Data Governance & IAM Security, CloudWatch Monitoring, GitHub Actions/CodePipeline, Tableau) plus your 60-sec Hello App Store pitch.",
+    id: "kafka",
+    week: "Topic 6 · 2 Questions",
+    title: "Apache Kafka (Basics Only — Accenture JD Aligned)",
+    goal: "Answer Accenture's Good-to-Have Kafka basics clearly without overclaiming deep Spark-Streaming internals.",
     tasks: [
       {
         id: "6.1",
         round: "r1",
-        tags: [],
-        mins: "15 min",
-        title: "6.1 Apache Kafka (Basics Only): Topics, Partitions, Offsets, Producers & Consumer Groups",
-        spoken: "Apache Kafka is a distributed event streaming platform that decouples real-time producers from consumers. Producers publish messages to Topics, which are split into ordered immutable Partitions for parallelism. Every message inside a partition gets a sequential Offset, and Consumers read inside Consumer Groups—where each partition is assigned to at most one consumer in the group so ordering within a partition is preserved.",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q50. Explain Apache Kafka basics: Broker, Topic, Partition, Offset, Producer, and Consumer Group.",
+        spoken: "Apache Kafka is a distributed, fault-tolerant event streaming platform used to decouple data producers from downstream consumers at high throughput. Data is organized into named feeds called Topics—similar to logical folders—and each Topic is split into ordered, append-only logs called Partitions distributed across Kafka Broker servers for scalability. Every message inside a Partition gets a strictly increasing integer sequence ID called an Offset. Producers publish events to Topics—optionally passing a message Key so related events always route to the same Partition—while Consumers subscribe inside a Consumer Group, where Kafka ensures each Partition is read by at most one Consumer instance inside that group for parallel processing.",
         intuition: [
-          "<strong>Remember why <code>v6</code> says <code>Apache Kafka (Basics)</code>:</strong> You don't need to pretend you administer 20-broker Kafka clusters—just know these <strong>5 building blocks</strong> clearly:",
-          "• <strong>Producer:</strong> App/service pushing events (optionally with a partition key so e.g. same <code>doctor_id</code> always lands in same partition).",
-          "• <strong>Topic & Partition:</strong> Topic = logical stream; Partition = physical ordered log enabling parallel reads.",
-          "• <strong>Offset:</strong> Sequential message position ID committed by consumers so restarts resume without losing data.",
-          "• <strong>Consumer Group:</strong> Multiple consumers share work (1 partition = max 1 consumer within the same group; scaling consumers beyond partition count leaves extras idle!)."
+          "<strong>Key rule to state:</strong> 1 Partition &rarr; at most 1 Consumer inside a Consumer Group (so 4 partitions + 5 consumers leaves <strong>1 consumer idle</strong> — just like Spark cores/partitions!).",
+          "<strong>Keep it honest:</strong> Frame Kafka cleanly as event streaming fundamentals you understand and can integrate with pipelines."
         ],
-        codeLang: "Kafka Concepts",
-        code: `Producer --(key hash)--> Topic "rx-events"
-                           ├── Partition 0: [off 0][off 1][off 2] --> Consumer A (Group 1)
-                           └── Partition 1: [off 0][off 1]        --> Consumer B (Group 1)
-# Note: Separate Group 2 can independently re-read the same Topic from offset 0!`,
-        trap: "Interviewer Trap: 'If a Topic has 3 partitions and a Consumer Group has 5 consumers, how many consumers receive data?' Answer: Only 3—the other 2 sit idle because one partition cannot be shared inside the same consumer group."
+        codeLang: "text",
+        code: `Topic ("rx_events", 3 Partitions across 3 Brokers):
+  Partition 0: [offset 0] [offset 1] [offset 2]  --> Consumer A1 (Group 1)
+  Partition 1: [offset 0] [offset 1]             --> Consumer A2 (Group 1)
+  Partition 2: [offset 0] [offset 1] [offset 2]  --> Consumer A3 (Group 1)`,
+        trap: "How can two different downstream apps (e.g., Audit + Analytics) both read every message? Put them in TWO different Consumer Groups!"
       },
       {
         id: "6.2",
         round: "r1",
         tags: ["v6"],
-        mins: "20 min",
-        title: "6.2 Data Governance, IAM Security, Monitoring/Logging & Idempotent Data Quality",
-        spoken: "I build pipelines to be idempotent—re-running the same batch never creates duplicates—using date-partition overwrites or transactional MERGE/COPY. For governance and security, we enforce least-privilege IAM roles, restrict S3 access, validate row counts, nulls, and schema before loading Conformed/Reporting layers, and track job health and failure alerts through AWS CloudWatch logs and alarms.",
+        mins: "4 min",
+        title: "Q51. How does Kafka guarantee message ordering, durability, and handle Consumer lag?",
+        spoken: "Kafka guarantees strict message ordering ONLY within a single Partition—never across an entire multi-partition Topic. So if order matters for a doctor_id or order_id, the Producer sends that ID as the partition Key so all events for that entity hash into the same Partition. Durability comes from Partition Replication across multiple Brokers (typically Replication Factor = 3 with one Leader and In-Sync Replicas/ISR) plus acks=all on the Producer, while messages stay persisted on disk for a retention window like 7 days regardless of consumption. If Consumer Lag grows—meaning messages arrive faster than consumers process them—we scale consumers up to the Partition count or tune batch size.",
         intuition: [
-          "<strong>Hits 3 mandatory Accenture JD bullets:</strong> Data Quality checks + Data Governance/Security + Monitoring & Logging via CloudWatch.",
-          "<strong>4 Quick Data Quality Checks to Name:</strong> (1) Null check on primary keys, (2) Duplicate key check, (3) Schema/data-type validation, (4) Source-vs-target row count reconciliation."
+          "<strong>Ordering Rule:</strong> Ordering is guaranteed <strong>per Partition</strong> (via same Partition Key), NOT globally across partitions!",
+          "<strong>Durability:</strong> Replication Factor &ge; 2/3 + In-Sync Replicas (ISR) + Producer <code>acks=all</code>."
         ],
-        codeLang: "DQ Check",
-        code: `# Simple reusable PySpark Data Quality Gate before Gold/Redshift load
-assert df.filter(F.col("doctor_id").isNull()).count() == 0, "Null primary keys detected!"
-assert df.count() > 0, "Empty batch file!"`,
-        trap: "Interviewer Trap: 'What happens if an upstream file arrives 2 days late?' Answer: We use a rolling lookback window (e.g., last 3–7 days) with idempotent MERGE/dedup rather than strict today-only filtering."
-      },
-      {
-        id: "6.3",
-        round: "r1",
-        tags: [],
-        mins: "15 min",
-        title: "6.3 CI/CD (GitHub Actions, AWS CodePipeline), Git Flow & Tableau Optimization",
-        spoken: "We follow feature-branch Git workflows tied to Jira tickets: code is linted and tested automatically via GitHub Actions on Pull Requests, then deployed cleanly through AWS CodePipeline across Dev, QA, and Prod. On Tableau dashboards, we never query raw data directly—we serve pre-aggregated Gold Reporting tables with Redshift Sort/Dist keys and scheduled extracts so executive dashboards stay fast.",
-        intuition: [
-          "<strong>Git Basics to Know:</strong> Feature branch -> PR review -> merge to <code>develop/main</code>. If asked <code>git merge</code> vs <code>git rebase</code>: merge preserves exact branch history with a merge commit; rebase replays your commits cleanly onto the tip of main (never rebase shared public branches!)."
-        ],
-        codeLang: "CI/CD Flow",
-        code: `feature/JIRA-101 -> Pull Request -> GitHub Actions (lint + pytest) -> Peer Review
-   -> Merge -> AWS CodePipeline deploys Dev -> QA -> Prod`,
-        trap: "Interviewer Trap: 'Tableau dashboard is slow—how do you fix it as a Data Engineer?' Answer: Pre-aggregate Reporting tables to exact dashboard grain, align Redshift Sort/Dist keys to dashboard filters, and switch heavy live connections to scheduled post-ETL Extracts."
-      },
-      {
-        id: "6.4",
-        round: "r2",
-        tags: ["v6"],
-        mins: "15 min",
-        title: "6.4 Personal Project Pitch: Hello App Store (Python + GitHub Actions REST API + SHA-256 + QR)",
-        spoken: "As a weekend open-source automation project, I built Hello App Store—a public storefront hosting 8 lightweight apps for Android TV, tablets, and phones based on CleanYourTV, with QR-code and direct link installs and persistent low-latency wireless phone-to-TV control. From a Data Engineering angle, I built a scheduled Python ETL pipeline on GitHub Actions that calls GitHub REST APIs, verifies SHA-256 file checksums, parses release metadata, and auto-publishes a clean JSON catalog.",
-        intuition: [
-          "<strong>Why this framing is bulletproof:</strong> Keep 80% of your pitch on the <strong>Python REST API + SHA-256 verification + automated JSON sync + GitHub Actions CI/CD</strong>, and clearly call it an <strong>open-source weekend hobby project</strong> so conservative service-based HRs never worry about side-business distraction!"
-        ],
-        codeLang: "Python API Pattern",
-        code: `# Pattern from Hello App Store sync_upstream.py (REST API + SHA-256 integrity)
-import hashlib, json, urllib.request
-
-req = urllib.request.Request(api_url, headers={"Accept": "application/vnd.github+json"})
-with urllib.request.urlopen(req, timeout=30) as resp:
-    release = json.loads(resp.read().decode("utf-8"))
-# Parse version, download asset, verify SHA-256 checksum == expected before updating apps.json`,
-        trap: "Interviewer Trap: 'Isn't that an Android project? Why did you put it on a Data Engineer resume?' Answer: Because behind the storefront is a fully automated Python + GitHub Actions REST API ingestion and SHA-256 metadata validation pipeline—I love automating clean pipelines end-to-end."
+        codeLang: "",
+        code: "",
+        trap: "Does Kafka delete a message immediately once a consumer reads it? No! Retention is time/size-based (default 7 days), allowing consumers to replay from an earlier offset."
       }
     ]
   },
   {
-    id: "m7",
-    week: "Week 7 · Module 7",
-    title: "Behavioral, STAR & HR Scripts (100% v6 Aligned)",
-    goal: "Speak every HR & Managerial answer smoothly in 60–90 seconds without stumbling or contradicting v6.",
+    id: "behavioral",
+    week: "Topic 7 · 5 Questions",
+    title: "Behavioral, STAR Stories, Hello App Store & HR Q&A",
+    goal: "Your exact 90s Intro, Project Pitches, Leadership/Mentoring stories, and HR scripts from Resume v6.",
     tasks: [
       {
         id: "7.1",
         round: "r1",
         tags: ["v6"],
-        mins: "20 min",
-        title: "7.1 90-Second 'Tell Me About Yourself' Script (Memorize Verbatim!)",
-        spoken: "Hi, I'm Lakhbeer Shah, a Databricks Certified Data Engineer with 5+ years of experience at TCS building scalable AWS and SQL data pipelines. For the first 4 years on our US Pharmaceutical Analytics project, I built an event-driven ETL pipeline using S3, AWS Glue, Athena, Lambda COPY, and Amazon Redshift across Staging, Conformed, and Reporting Snowflake Schema layers—reducing SQL query execution time by 70% and cutting AWS costs up to 20%. I also migrated our high-volume Product Metrics pipeline from AWS Step Functions to Databricks Workflows to avoid API limits and centralize logs. Over the past year, I've been working on a Pharma Sales Rep Route Optimization pipeline using EventBridge, Redshift, Veeva, Amazon Location Service, an internal ECS-hosted OSRM service, and AWS Glue PySpark feeding rep schedules to Salesforce. Alongside client delivery, I mentor junior engineers through KT and code reviews, and now I'm looking to bring this hands-on AWS, PySpark, and SQL ownership to a growth-oriented Senior Data Engineer role.",
+        mins: "5 min",
+        title: "Q52. Tell me about yourself and walk me through your 5+ years of Data Engineering experience.",
+        spoken: "Sure! I am Lakhbeer Shah, a Data Engineer with 5+ years of hands-on experience designing scalable ETL/ELT pipelines, cloud data warehouses, and data modeling solutions primarily on AWS, Python, SQL, and PySpark. Currently at Indegene, I focus on pharma data engineering—most notably building an event-driven ingestion platform across S3, AWS Glue, Amazon Athena, Lambda, and Amazon Redshift Medallion layers powering Tableau, as well as a Sales Rep Route Optimization pipeline integrating Redshift, Viva feeds, OSRM on Amazon ECS, and Salesforce. Previously, I reduced complex SQL and PL-SQL query runtimes by 70% on 100GB+ datasets and migrated Product Metrics workflows from AWS Step Functions to Databricks Workflows. Now I am looking to join an enterprise consulting environment like Accenture where I can bring strong AWS, PySpark, Redshift, and end-to-end delivery ownership.",
         intuition: [
-          "<strong>Notice how clean this is:</strong> Covers your exact <code>4 yrs + 1 yr</code> project split, every major keyword (<code>AWS, Glue, Athena, Redshift, Snowflake Schema, Databricks Workflows, PySpark, SQL, 70%, 20%, Mentoring</code>), and ZERO unverified claims."
+          "<strong>Memorize the 4 beats cleanly (~60-75s):</strong> (1) 5+ yrs DE on AWS/Python/SQL/Redshift/PySpark &rarr; (2) Project 1 + Project 2 at Indegene &rarr; (3) 70% SQL optimization + Databricks Workflows migration &rarr; (4) Why Accenture / enterprise cloud scale.",
+          "<strong>Delivery Tip:</strong> Speak calmly like talking to a colleague, never rush."
         ],
-        codeLang: "Speaking Cue",
-        code: `Structure (90 sec total):
-0-15s: Intro (5+ yrs TCS, Databricks Certified DE, AWS + SQL + PySpark)
-15-45s: Project 1 (4 yrs: S3->Glue->Athena->Lambda->Redshift, 70% SQL tuning, 20% cost cut) + Product Metrics (Step Functions->Databricks)
-45-70s: Project 2 (1 yr current: Route Opt - EventBridge, Location+OSRM on ECS, Glue PySpark -> Salesforce)
-70-90s: Leadership (Mentoring/KT/cross-functional) + Why looking to switch`,
-        trap: "Interviewer Trap: Stick strictly to the exact v6 resume stack (AWS, Redshift, Databricks, PySpark, Athena, Kafka Basics)—never drift into unverified tools!"
+        codeLang: "",
+        code: "",
+        trap: "Stay 100% faithful to your v6 resume dates and tools—emphasize Amazon Redshift, AWS Glue, EventBridge, and Databricks Workflows as your core production stack!"
       },
       {
         id: "7.2",
-        round: "r2",
+        round: "r1",
         tags: ["v6"],
-        mins: "20 min",
-        title: "7.2 STAR Stories: Production SLA Incident & Mentoring / Non-Technical Stakeholders",
-        spoken: "Incident Story: One morning before US business hours, an upstream vendor drop contained malformed records with null primary keys, threatening our Tableau SLA. Using CloudWatch logs and Athena queries on S3 Refined Parquet, I quickly isolated the bad batch file, routed malformed rows out while enforcing pre-load null validation in Glue, re-ran the idempotent Redshift COPY load, updated stakeholders on ServiceNow within SLA, and added automated CloudWatch failure alerts permanently. Mentoring Story: During GitHub PR reviews, a junior wrote SELECT * and put a LEFT JOIN right-table filter inside WHERE. Instead of just rejecting the PR, I paired with them for 20 minutes walking through the EXPLAIN plan and fixing both—cutting runtime drastically and raising team code quality.",
+        mins: "4 min",
+        title: "Q53. Walk me through your personal open-source project: Hello App Store.",
+        spoken: "Hello App Store is my open-source distribution platform built with Python, GitHub Actions, REST APIs, and a QR-code companion flow across 8 lightweight cross-platform Android TV, Tablet, and Mobile apps—stemming from my Clean My TV optimization work. I automated build verification using GitHub Actions and enforced SHA-256 checksum integrity on every APK release so users only install verified builds. I also built an internal zero-latency Wi-Fi TV remote pairing Phone and TV over local sockets for instant responsive control without traditional remote lag. Anyone can test it straight via the link or QR code on my resume.",
         intuition: [
-          "<strong>Always use STAR (Situation -> Task -> Action -> Result):</strong> Keep Situation + Task under 20 seconds; spend 60% of your answer on YOUR specific Action and measurable Result."
+          "<strong>Why interviewers love this side project:</strong> Shows genuine engineering passion outside work — Python automation, GitHub Actions CI/CD, SHA-256 integrity checks, and clean networking.",
+          "<strong>Keywords to mention:</strong> 8 lightweight apps, GitHub Actions automated builds, SHA-256 checksums, zero-latency Wi-Fi TV remote."
         ],
-        codeLang: "Managerial Answers",
-        code: `Non-Technical Stakeholders:
-  -> Drop jargon ('shuffle', 'sort keys'). Translate to business impact:
-     "By reorganizing how sales tables are stored, Monday Tableau reports drop from 2 mins to under 10s."
-Why Leaving TCS / Why Accenture or Infosys?:
-  -> "After 5+ great years in TCS Pharma accounts, I want broader enterprise multi-client AWS & Databricks
-     Lakehouse transformation exposure where I can grow into a Lead Data Engineer role."`,
-        trap: "Interviewer Trap: Never badmouth TCS, your manager, or teammates when asked why you're switching—stay positive and growth-focused."
+        codeLang: "",
+        code: "",
+        trap: "Keep it crisp (30-45 seconds) so the interviewer sees software engineering craft while keeping focus on Data Engineering."
       },
       {
         id: "7.3",
         round: "r1",
         tags: ["v6"],
-        mins: "15 min",
-        title: "7.3 HR Rapid Fire: Immediate Joiner Notice Period & Education Verification",
-        spoken: "I hold a full-time 4-year B.Tech in Computer Science & Engineering from PDM University (Delhi NCR, 2017–2021 — 16 years full-time education), I am based in Delhi NCR and open to relocating to Pune or anywhere in India, and I am ready for immediate joining.",
+        mins: "4 min",
+        title: "Q54. How have you mentored junior engineers, run PR reviews, and communicated with non-technical stakeholders?",
+        spoken: "With 5+ years of experience, I actively review pull requests for junior team members across SQL, Glue PySpark, and Redshift transformations—specifically checking for sargable WHERE predicates, missing NULL/COALESCE handling, incremental idempotency, and avoiding collect() or SELECT *. For instance, I walked junior engineers through EXPLAIN plans on 100GB+ Redshift tables so they learned why DISTKEY alignment prevented cluster-wide shuffles. With non-technical pharma commercial stakeholders and sales managers, I translate technical jargon like latency or routing constraints into business outcomes—such as showing how daily OSRM schedule refreshes fit more priority doctor visits inside driving hours.",
         intuition: [
-          "<strong>Be crystal clear with HR on call #1:</strong> Know your exact LWD / notice status / release date honestly so there are zero surprises during background verification or offer rollout."
+          "<strong>Matches Accenture JD directly:</strong> 'Able to coach junior team members' + 'Communicate solutions to non-technical stakeholders'.",
+          "<strong>Mention concrete PR review checklist:</strong> Sargable dates, NULLs, Idempotency, <code>SELECT</code> explicit columns."
         ],
-        codeLang: "Quick HR Checklist",
-        code: `1. Total Exp: 5+ Years (Oct 2021 - Present at TCS as Systems Engineer / Data Engineer)
-2. Education: B.Tech CSE (2017-2021), PDM University - Full-Time (16 Years) -> Passes 15-yr filter
-3. Certifications: Databricks Certified Data Engineer Associate (2026), Salesforce AI Associate (2024)
-4. Location: Delhi, India (Open to Relocate: Pune / PAN India)`,
-        trap: "HR Trap: Never exaggerate your notice period readiness—have your exact LWD or release timeline ready in one clear sentence."
-      }
-    ]
-  },
-  {
-    id: "m8",
-    week: "Week 8 · Module 8",
-    title: "Timed Mock Interview Sprints (Round 1 + Round 2 Readiness)",
-    goal: "Simulate real 45-minute Accenture & Infosys interviews under timer pressure before appearing for live rounds.",
-    tasks: [
+        codeLang: "",
+        code: "",
+        trap: "Don't just say 'I helped juniors'—always name 2 exact things you catch in their code reviews!"
+      },
       {
-        id: "8.1",
+        id: "7.4",
         round: "r1",
         tags: ["v6"],
-        mins: "30 min",
-        title: "8.1 Mock Sprint 1: Rapid-Fire Spoken Theory (12 Questions in 25 Minutes)",
-        spoken: "Speak answers out loud for all 12 without reading notes: (1) INNER vs LEFT JOIN + NULLs, (2) SQL Execution Order, (3) Star vs Snowflake Schema & SCD2, (4) Redshift DISTKEY vs SORTKEY, (5) 70% SQL optimization walkthrough, (6) S3->Glue->Athena->Lambda COPY->Redshift flow, (7) Step Functions -> Databricks Workflows migration, (8) Location Service vs ECS OSRM, (9) Spark Narrow vs Wide & Shuffle, (10) repartition vs coalesce & Broadcast Join, (11) Kafka Topic/Partition/Consumer Group, (12) IAM + CloudWatch monitoring.",
+        mins: "4 min",
+        title: "Q55. Tell me about a tough production challenge or architecture decision using the STAR method.",
+        spoken: "Situation: On our Product Metrics pipeline originally orchestrated via AWS Step Functions and Lambda, upstream source tables migrated into Databricks Lakehouse, and pulling multi-GB increments back across external APIs caused payload limits and frequent retries. Task: I needed to decide quickly how to deliver reliable metrics within SLA without building brittle glue code. Action: I evaluated pulling vs pushing compute, aligned with leads, and refactored the orchestration natively inside Databricks Workflows with modular notebook tasks, automated retries, and unified job logging—completely retiring the redundant cross-cloud polling step. Result: Failures dropped to near-zero, end-to-end SLA stayed on time, and debugging happened cleanly from one place.",
         intuition: [
-          "<strong>Rule:</strong> If you hesitate more than 10 seconds on any of the 12 questions, uncheck its earlier sub-task and review it once more before applying to top tier companies."
+          "<strong>Keep backup STAR ready:</strong> Story 1 (<strong>70% SQL optimization</strong>), Story 2 (<strong>Location Service &rarr; OSRM on ECS</strong>), or Story 3 (<strong>Step Functions &rarr; Databricks Workflows</strong>).",
+          "<strong>Structure cleanly:</strong> S (1 line) &rarr; T (1 line) &rarr; A (3 clear engineering actions) &rarr; R (measurable outcome)."
         ],
-        codeLang: "Pass Criteria",
-        code: `Scorecard:
-10-12 / 12 smooth & natural -> Round 1 READY!
-< 9 / 12 -> Review weak sub-task spoken boxes aloud twice today.`,
-        trap: "Tip: Record yourself on your phone for 2 minutes answering 'Tell me about yourself' and '70% tuning'—listening back immediately fixes filler words ('um', 'basically')."
+        codeLang: "",
+        code: "",
+        trap: "If asked about a disagreement with a manager/teammate: keep it data-driven—explain you benchmarked cost/latency metrics cleanly rather than arguing opinions."
       },
       {
-        id: "8.2",
-        round: "r2",
-        tags: ["python"],
-        mins: "45 min",
-        title: "8.2 Mock Sprint 2A: Live Coding — 2 Python Array/Dict + 2 SQL Queries (Timed!)",
-        spoken: "Solve on blank Notepad / VS Code with zero autocomplete: Python 1 = Second Largest in array without sorting; Python 2 = Group/dedup list of dicts by ID keeping latest updated_at (or Two Sum); SQL 1 = Top 2 salaries per department using DENSE_RANK(); SQL 2 = Deduplicate table with ROW_NUMBER() + tie-breaker.",
-        intuition: [
-          "<strong>Golden Round 2 Rule:</strong> Talk BEFORE typing! Say: 'I'll clarify edge cases (empty list / duplicates), walk through a quick 3-element dry run, write clean code, and share time complexity.'"
-        ],
-        codeLang: "45-Min Drill",
-        code: `Minutes 00-10: Python Problem 1 (Array) + Dry Run
-Minutes 10-22: Python Problem 2 (HashMap/Dict) + Edge Cases
-Minutes 22-34: SQL Query 1 (DENSE_RANK / LAG)
-Minutes 34-45: SQL Query 2 (ROW_NUMBER Dedup + Explain Plan Note)`,
-        trap: "Interviewer Trap: Silent coding makes interviewers nervous—always narrate what your loop or CTE is doing!"
-      },
-      {
-        id: "8.3",
-        round: "r2",
+        id: "7.5",
+        round: "r1",
         tags: ["v6"],
-        mins: "45 min",
-        title: "8.3 Mock Sprint 2B: Live PySpark Coding + End-to-End Architecture Whiteboard",
-        spoken: "Solve on blank editor: PySpark 1 = Read CSV with explicit StructType + quarantine bad rows + write partitioned Parquet; PySpark 2 = Join big fact with small dim via broadcast + Window row_number dedup. Then spend 15 mins explaining Project 1, Project 2 (Route Optimization), Product Metrics (Databricks Workflows), and Hello App Store end-to-end.",
+        mins: "3 min",
+        title: "Q56. HR Quick Fire: Notice period, why switching after ~5 years, and PDM University degree verification?",
+        spoken: "First, on switching: I have had a great 5+ year run owning end-to-end pharma pipelines, Redshift warehousing, and cloud optimization, and now I am eager for larger multi-client enterprise scale at a consulting leader like Accenture where I can work across diverse AWS and Databricks architectures. Second, my academic background is a full-time 16-year education track including B.Tech / graduation from PDM University, Delhi NCR, meeting full-time verification standards cleanly. Third, on notice period and location, I am transparent about my exact release timeline and flexible for hybrid collaboration.",
         intuition: [
-          "<strong>Remember:</strong> If you blank on a PySpark function syntax mid-interview, say 'I'll double-check the exact method name or express this cleanly in Spark SQL via createOrReplaceTempView'—interviewers appreciate clarity over guessing fake syntax."
+          "<strong>Never badmouth your current employer</strong>—frame switching purely around scale, diverse enterprise clients, and growth.",
+          "<strong>Matches Accenture BGV rule:</strong> Explicitly specifies '15+ years full-time education' (`PDM University, Delhi NCR | Full-Time`)."
         ],
-        codeLang: "Final Pre-Interview",
-        code: `Night-Before-Interview 15-Min Ritual:
-1. Open 'v6 Resume Stories' tab in this hub
-2. Read the 5 stories aloud once
-3. Trace Two Sum + Second Largest + DENSE_RANK + Broadcast Join once
-4. Sleep on time—calm delivery wins Round 2!`,
-        trap: "Final Reminder: Use Resume v6 (Lakhbeer_Shah_Data_Engineer_Resume_v6.pdf) consistently across Naukri, LinkedIn, Accenture, and Infosys portals."
+        codeLang: "",
+        code: "",
+        trap: "If asked expected CTC: share market-aligned DE 5 YOE range politely after confirming total fixed + variable structure."
       }
     ]
   }
@@ -484,39 +397,38 @@ window.V6_STORIES = [
     ]
   },
   {
-    title: "Story 2: Event-Driven AWS ETL Pipeline & Redshift DW (Project 1 · 2021–2025, 4 yrs)",
-    meta: "S3 Raw -> Email Alert -> AWS Glue (Parquet) -> S3 Refined -> Athena / Lambda COPY -> Redshift -> Tableau",
+    title: "Story 2: Project 1 — Event-Driven AWS Lakehouse & Redshift Medallion",
+    meta: "Amazon S3 · AWS Glue (PySpark) · Amazon Athena · AWS Lambda (COPY) · Amazon Redshift · Tableau",
     points: [
-      "Multi-source files land in S3 Raw -> fire automated email notifications and AWS Glue ETL jobs (null handling, cleaning, partitioned Parquet output) into S3 Refined.",
-      "Analysts run quick ad-hoc S3 checks directly via Amazon Athena, while S3 Refined triggers AWS Lambda to execute parallel Redshift COPY loads.",
-      "Redshift organizes data into Staging -> Conformed -> Reporting (Snowflake Schema, SCD 1 & 2) powering Tableau KPI dashboards—cutting runtime and AWS costs up to 20%."
+      "Flow: Multi-source ingestion to Raw S3 -> S3 Event triggers Email + Glue PySpark ETL -> Refined S3 Parquet + Athena ad-hoc validation -> Lambda COPY into Redshift.",
+      "Modeling: 3-tier Medallion (Staging -> Conformed -> Reporting) modeled as Snowflake Schema across multiple Redshift stored procedures.",
+      "Impact: Reliable automated cleaning, null/corrupt handling, and sub-second Tableau analytics."
     ]
   },
   {
-    title: "Story 3: Product Metrics Pipeline — AWS Step Functions to Databricks Workflows",
-    meta: "Experience Bullet 3 · Data Gravity · API Limits · Centralized Observability",
+    title: "Story 3: Project 2 — Sales Rep Route Optimization (AWS + OSRM on ECS + Salesforce)",
+    meta: "EventBridge · Lambda · Glue PySpark · AWS Location Service · OSRM on ECS · Salesforce",
     points: [
-      "Context: High-volume Product Metrics source data resided in Databricks, while legacy orchestration ran in AWS Step Functions.",
-      "Trade-off Decision: Pulling large metrics payloads from Databricks into AWS triggered API rate-limit issues. I led migrating orchestration into Databricks Workflows to co-locate compute near source data.",
-      "Result: Eliminated cross-platform API throttling and centralized job orchestration, retries, and logs inside Databricks."
+      "Problem: Field reps needed daily and monthly optimized doctor/hospital schedules around Territory Manager addresses and priority scores.",
+      "Action: Migrated high-volume road matrix lookups from AWS Location Service to self-hosted OSRM Docker on Amazon ECS to eliminate API rate limits; integrated Greedy routing model back into Salesforce.",
+      "Impact: Monthly full + daily EventBridge re-optimization pipelines delivering dynamic schedules inside Salesforce."
     ]
   },
   {
-    title: "Story 4: Sales Rep Route Optimization Pipeline (Project 2 · 2025–Present, 1 yr)",
-    meta: "EventBridge · Lambda/SQL · Redshift · Veeva · Location Service · Internal ECS OSRM · Glue PySpark · Salesforce",
+    title: "Story 4: AWS Step Functions -> Databricks Workflows Migration (Product Metrics)",
+    meta: "Databricks Workflows · PySpark Optimization · Broadcast Joins · Skew Handling",
     points: [
-      "Amazon EventBridge triggers monthly territory refreshes and incremental hourly re-optimizations via Lambda & SQL reading DT, Opportunity, email/call history, address, and Veeva feeds from Redshift.",
-      "Geocodes doctor, hospital, and TM addresses via Amazon Location Service, then calls an internal ECS-hosted OSRM service for drive-time matrices—avoiding paid API rate limits.",
-      "Tunes AWS Glue PySpark transforms (partitioning, caching, broadcast joins) on Staging-to-Refined outputs feeding an upstream greedy model, syncing final rep schedules to Salesforce Territory Manager."
+      "Problem: Product Metrics source tables moved into Databricks; pulling large payloads into AWS Step Functions hit API limits and operational fragmentation.",
+      "Action: Migrated orchestration cleanly inside Databricks Workflows, co-locating compute, retries, CloudWatch/DBFS alerts, and PySpark optimizations.",
+      "Impact: Eliminated cross-platform API limits with unified pipeline observability."
     ]
   },
   {
-    title: "Story 5: Hello App Store & QR Distribution (Personal Open-Source Project)",
-    meta: "Python · GitHub Actions · REST API · SHA-256 · JSON · GitHub Pages · CleanYourTV",
+    title: "Story 5: Personal Open-Source Project — Hello App Store & Mentoring",
+    meta: "Python · GitHub Actions CI/CD · REST API · SHA-256 · Zero-Latency Wi-Fi Remote · QR",
     points: [
-      "Built an open-source public storefront hosting 8 lightweight apps (CleanYourTV base) for Android TV, tablets, and phones with QR-code / direct link installs and persistent low-latency wireless TV remote control.",
-      "Data Engineering Core: Automated scheduled Python + GitHub Actions pipeline calling GitHub REST APIs, validating APK SHA-256 checksums, and syncing structured JSON metadata (apps.json)—zero ads, zero tracking.",
-      "Interview Tip: Frame cleanly as a weekend open-source automation project showcasing end-to-end Python & CI/CD rigor."
+      "Project: Open-source store spanning 8 lightweight apps (TV/Tablet/Mobile) built on Clean My TV experience, with GitHub Actions SHA-256 verification and zero-latency Wi-Fi remote.",
+      "Leadership: Mentored junior engineers on PR reviews (sargable SQL, NULL safety, idempotency) and aligned technical designs with non-technical pharma stakeholders."
     ]
   }
 ];

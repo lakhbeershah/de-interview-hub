@@ -2,9 +2,9 @@
   "use strict";
 
   const START_DATE = "2026-12-24"; // Day 1
-  const TASKS_PER_DAY = 2;
-  const STORAGE_KEY = "lakhbeer_de_hub_v2";
-  const LEGACY_KEYS = ["de_prep_state_v1", "lakhbeer_de_hub_v1"];
+  const TASKS_PER_DAY = 3; // 56 Q&As / 3 per day = 19 study days (Dec 24 -> Jan 11)
+  const STORAGE_KEY = "lakhbeer_de_hub_v3";
+  const PREV_SETTINGS_KEY = "lakhbeer_de_hub_v2";
   const VIEW_ORDER = ["today", "roadmap", "calendar", "stories", "mock"];
 
   const MODULES = [
@@ -16,7 +16,7 @@
   const ALL_TASKS = [];
   const TASK_MAP = new Map();
   MODULES.forEach((mod) => {
-    (mod.tasks || []).forEach((task) => {
+    mod.tasks = (mod.tasks || []).map((task) => {
       const enriched = {
         ...task,
         moduleId: mod.id,
@@ -26,6 +26,7 @@
       };
       ALL_TASKS.push(enriched);
       TASK_MAP.set(enriched.id, enriched);
+      return enriched;
     });
   });
 
@@ -122,27 +123,26 @@
       parsed = null;
     }
 
-    let migratedCompleted = [];
+    // Carry over theme & leaveDays if user had v2 settings, without mismatching new Q&A IDs
+    let carryTheme = "light";
+    let carryLeaves = [];
     if (!parsed) {
-      for (const k of LEGACY_KEYS) {
-        try {
-          const oldRaw = localStorage.getItem(k);
-          if (oldRaw) {
-            const oldObj = JSON.parse(oldRaw);
-            if (Array.isArray(oldObj)) migratedCompleted = oldObj;
-            else if (oldObj && Array.isArray(oldObj.completed)) migratedCompleted = oldObj.completed;
-            if (migratedCompleted.length) break;
-          }
-        } catch (_) {
-          // ignore
+      try {
+        const oldRaw = localStorage.getItem(PREV_SETTINGS_KEY);
+        if (oldRaw) {
+          const oldObj = JSON.parse(oldRaw);
+          if (oldObj && oldObj.theme) carryTheme = oldObj.theme;
+          if (oldObj && Array.isArray(oldObj.leaveDays)) carryLeaves = oldObj.leaveDays;
         }
+      } catch (_) {
+        // ignore
       }
     }
 
     return {
-      completed: new Set(parsed && Array.isArray(parsed.completed) ? parsed.completed : migratedCompleted),
-      leaveDays: new Set(parsed && Array.isArray(parsed.leaveDays) ? parsed.leaveDays : []),
-      theme: (parsed && parsed.theme) || "light",
+      completed: new Set(parsed && Array.isArray(parsed.completed) ? parsed.completed : []),
+      leaveDays: new Set(parsed && Array.isArray(parsed.leaveDays) ? parsed.leaveDays : carryLeaves),
+      theme: (parsed && parsed.theme) || carryTheme,
       view: (parsed && VIEW_ORDER.includes(parsed.view)) ? parsed.view : "today",
       selectedDate: (parsed && parsed.selectedDate) || null,
       reelsModeOverride: parsed && typeof parsed.reelsModeOverride === "boolean" ? parsed.reelsModeOverride : null,
@@ -417,11 +417,11 @@
       </div>
       <div class="task-body">
         <div class="spoken-box">
-          <div class="lesson-label">🎙️ 60-Second Spoken Answer (Say This)</div>
+          <div class="lesson-label">🎙️ Say This Answer in Interview (Dictate Verbatim)</div>
           <div>${escapeHtml(task.spoken)}</div>
         </div>
         <div class="intuition-box">
-          <div class="lesson-label">🧠 Step-by-Step Intuition &amp; Dry Run</div>
+          <div class="lesson-label">🔑 Key Memory Hooks (Quick Recall)</div>
           <ul>${intuitionItems}</ul>
         </div>
         ${codeSection}
@@ -465,11 +465,11 @@
 
     if (els.streakMsg) {
       if (done === 0) {
-        els.streakMsg.textContent = "Start Day 1 today (2 tasks/day -> ready in 19 study days!).";
+        els.streakMsg.textContent = "Start Day 1 today (3 Q&As/day -> ready in 19 study days!).";
       } else if (done === total) {
-        els.streakMsg.textContent = "100% Complete! Full Accenture Round 1 + Round 2 ready.";
+        els.streakMsg.textContent = "100% Complete! All 56 Q&As mastered for Accenture.";
       } else {
-        els.streakMsg.textContent = `${done}/${total} mastered · ${schedule.greenDays.length} green day(s)`;
+        els.streakMsg.textContent = `${done}/${total} Q&As done · ${schedule.greenDays.length} green day(s)`;
       }
     }
 
@@ -549,11 +549,11 @@
     }
 
     if (!targetEntry) {
-      const nextIncomplete = ALL_TASKS.filter((t) => !state.completed.has(t.id)).slice(0, 2);
+      const nextIncomplete = ALL_TASKS.filter((t) => !state.completed.has(t.id)).slice(0, 3);
       if (els.todayHeading) {
         els.todayHeading.textContent = nextIncomplete.length
-          ? "19-Day Plan Passed — Finish Remaining Topics"
-          : "All 38 Topics Completed! Revise via Mock Drill";
+          ? "19-Day Plan Passed — Finish Remaining Q&As"
+          : "All 56 Interview Q&As Mastered! Revise via Mock Drill";
       }
       if (els.todaySubtext) {
         els.todaySubtext.textContent = nextIncomplete.length
@@ -596,8 +596,8 @@
     }
     if (els.todaySubtext) {
       els.todaySubtext.textContent = doneToday === targetEntry.tasks.length
-        ? "Today is marked Green on your calendar! Swipe left to practice Mock Drill or extra lessons."
-        : "Complete both assigned topics below before midnight to turn today Green on your calendar.";
+        ? "Today is marked Green on your calendar! Swipe left to practice Mock Drill or extra Q&As."
+        : `Complete all ${targetEntry.tasks.length} assigned interview Q&As below before midnight to turn today Green on your calendar.`;
     }
 
     if (els.todayTasksHost) {
@@ -638,6 +638,9 @@
     const todayStr = schedule.todayStr;
     const dayInfo = schedule.taskToDay.get(task.id);
 
+    if (filterKey && filterKey.startsWith("mod:")) {
+      return task.moduleId === filterKey.slice(4);
+    }
     if (filterKey === "pending") return !state.completed.has(task.id);
     if (filterKey === "today") {
       if (!dayInfo) return false;
@@ -772,21 +775,21 @@
 
         <div class="reel-seg-tabs" role="tablist">
           <button type="button" class="reel-seg-btn ${seg === "answer" ? "active" : ""}" data-reel-seg="answer" data-task-id="${escapeHtml(task.id)}">Answer</button>
-          <button type="button" class="reel-seg-btn ${seg === "dryrun" ? "active" : ""}" data-reel-seg="dryrun" data-task-id="${escapeHtml(task.id)}">Dry Run</button>
-          <button type="button" class="reel-seg-btn ${seg === "code" ? "active" : ""}" data-reel-seg="code" data-task-id="${escapeHtml(task.id)}">Code</button>
-          <button type="button" class="reel-seg-btn ${seg === "trap" ? "active" : ""}" data-reel-seg="trap" data-task-id="${escapeHtml(task.id)}">Trap</button>
+          <button type="button" class="reel-seg-btn ${seg === "dryrun" ? "active" : ""}" data-reel-seg="dryrun" data-task-id="${escapeHtml(task.id)}">Hooks</button>
+          <button type="button" class="reel-seg-btn ${seg === "code" ? "active" : ""}" data-reel-seg="code" data-task-id="${escapeHtml(task.id)}">${task.code ? "Code" : "Note"}</button>
+          <button type="button" class="reel-seg-btn ${seg === "trap" ? "active" : ""}" data-reel-seg="trap" data-task-id="${escapeHtml(task.id)}">Counter Q</button>
         </div>
 
         <div class="reel-stage">
           <div class="reel-panel ${seg === "answer" ? "active" : ""}" data-panel-seg="answer">
             <div class="spoken-box">
-              <div class="lesson-label">🎙️ 60-Second Spoken Answer</div>
+              <div class="lesson-label">🎙️ Say This Answer in Interview</div>
               <div>${escapeHtml(task.spoken)}</div>
             </div>
           </div>
           <div class="reel-panel ${seg === "dryrun" ? "active" : ""}" data-panel-seg="dryrun">
             <div class="intuition-box">
-              <div class="lesson-label">🧠 Step-by-Step Intuition</div>
+              <div class="lesson-label">🔑 Key Memory Hooks</div>
               <ul>${intuitionItems}</ul>
             </div>
           </div>
@@ -917,6 +920,7 @@
   function buildMockPool() {
     const cat = els.mockCategory ? els.mockCategory.value : "all";
     const pool = ALL_TASKS.filter((t) => {
+      if (cat && cat.startsWith("mod:")) return t.moduleId === cat.slice(4);
       if (cat === "pending") return !state.completed.has(t.id);
       if (cat === "v6") return (t.tags || []).includes("v6");
       if (cat === "r1") return t.round === "r1";
@@ -966,11 +970,11 @@
 
         <div class="mock-answer ${state.mockFlipped ? "visible" : ""}">
           <div class="spoken-box">
-            <div class="lesson-label">🎙️ 60-Second Spoken Answer</div>
+            <div class="lesson-label">🎙️ Say This Answer in Interview</div>
             <div>${escapeHtml(task.spoken)}</div>
           </div>
           ${codeSection}
-          ${task.trap ? `<div class="trap-box"><div class="lesson-label">⚠️ Follow-up Trap</div><div>${escapeHtml(task.trap)}</div></div>` : ""}
+          ${task.trap ? `<div class="trap-box"><div class="lesson-label">⚠️ Cross-Question Alert</div><div>${escapeHtml(task.trap)}</div></div>` : ""}
         </div>
 
         <div class="mock-footer">

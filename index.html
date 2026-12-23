@@ -26,7 +26,7 @@
           <span id="delayAlertText">Day 1 · On Track</span>
         </button>
         <div class="overall-pill" title="Overall sub-task completion">
-          <span class="progress-ring-text"><strong id="doneCount">0</strong>/<span id="totalCount">38</span></span>
+          <span class="progress-ring-text"><strong id="doneCount">0</strong>/<span id="totalCount">56</span></span>
           <div class="mini-bar"><div class="mini-bar-fill" id="overallFill"></div></div>
           <span id="overallPct" class="pct-label">0%</span>
         </div>
@@ -43,13 +43,13 @@
       <div class="mode-nav-inner">
         <div class="nav-tabs" id="topNavTabs">
           <button class="nav-tab active" data-view="today" type="button">Today</button>
-          <button class="nav-tab" data-view="roadmap" type="button">All Lessons</button>
+          <button class="nav-tab" data-view="roadmap" type="button">Topic Q&amp;A Bank</button>
           <button class="nav-tab" data-view="calendar" type="button">Calendar</button>
           <button class="nav-tab" data-view="stories" type="button">v6 Stories</button>
           <button class="nav-tab" data-view="mock" type="button">Mock Drill</button>
         </div>
         <div class="today-badge">
-          <span id="streakMsg">Day 1 Target (Dec 24): 2 sub-tasks</span>
+          <span id="streakMsg">Day 1 Target (Dec 24): 3 Q&amp;As</span>
         </div>
       </div>
     </nav>
@@ -65,7 +65,7 @@
           <div>
             <span class="kicker" id="todayDateLabel">DAY 1 · THU, DEC 24</span>
             <h2 id="todayHeading">Today's Target (Must Complete Today)</h2>
-            <p class="muted" id="todaySubtext">Complete today's 2 scheduled sub-tasks to turn Dec 24 Green on your calendar.</p>
+            <p class="muted" id="todaySubtext">Complete today's 3 interview Q&amp;As to turn Dec 24 Green on your calendar.</p>
           </div>
           <div class="today-cta-row">
             <button class="btn primary sm" id="startTodayReelsBtn" type="button">Open Full-Screen Study ▸</button>
@@ -82,13 +82,13 @@
     <section id="view-roadmap" class="view">
       <!-- Desktop / Classic View -->
       <div id="classicRoadmapShell" class="roadmap-grid">
-        <aside class="sidebar" aria-label="Curriculum Modules">
+        <aside class="sidebar" aria-label="Interview Topics">
           <div class="sidebar-card">
             <div class="sidebar-head">
-              <h2>8-Week Roadmap</h2>
+              <h2>Interview Topics (7)</h2>
               <button class="link-btn" id="resetProgressBtn" type="button">Reset</button>
             </div>
-            <p class="sidebar-hint">Started Dec 24 (2 tasks/day). Click a module to jump.</p>
+            <p class="sidebar-hint">Started Dec 24 (3 Q&amp;As/day). Click any topic to jump.</p>
             <ul id="moduleNavList" class="module-nav"></ul>
           </div>
         </aside>
@@ -96,21 +96,25 @@
         <div class="content-area">
           <div class="controls-bar">
             <div class="search-wrap">
-              <input id="searchInput" type="search" placeholder="Search topic, code, or keyword (e.g. Two Sum, Athena, OSRM, Broadcast, SCD2, Kafka)..." />
+              <input id="searchInput" type="search" placeholder="Search question or keyword (e.g. SparkSession, Broadcast, repartition, Two Sum, SCD2, Athena, OSRM)..." />
             </div>
             <div class="filter-pills" id="filterPills">
-              <button class="pill active" data-filter="all" type="button">All</button>
-              <button class="pill" data-filter="r1" type="button">Round 1</button>
-              <button class="pill" data-filter="r2" type="button">Round 2</button>
-              <button class="pill" data-filter="python" type="button">Python Arrays</button>
-              <button class="pill" data-filter="v6" type="button">v6 Stories</button>
+              <button class="pill active" data-filter="all" type="button">All (56)</button>
+              <button class="pill" data-filter="mod:spark" type="button">Spark &amp; PySpark</button>
+              <button class="pill" data-filter="mod:python" type="button">Python Coding</button>
+              <button class="pill" data-filter="mod:sql" type="button">SQL &amp; Redshift</button>
+              <button class="pill" data-filter="mod:modeling" type="button">Data Modeling</button>
+              <button class="pill" data-filter="mod:aws" type="button">AWS &amp; Projects</button>
+              <button class="pill" data-filter="mod:kafka" type="button">Kafka Basics</button>
+              <button class="pill" data-filter="mod:behavioral" type="button">HR &amp; STAR</button>
+              <button class="pill" data-filter="v6" type="button">v6 Resume Only</button>
               <button class="pill" data-filter="pending" type="button">Unchecked</button>
             </div>
           </div>
 
           <div class="quick-banner">
             <div>
-              <strong>Zero-Video Study:</strong> Expand any card -> trace <em>Step-by-Step Dry Run</em> -> speak the <em>Interview Answer</em> aloud -> click <strong>Mark Complete</strong>.
+              <strong>Question-Wise Dictation Method:</strong> Read the <em>Interviewer Question</em> &rarr; speak the <em>Dictate Aloud Answer</em> &rarr; glance <em>Memory Hooks</em> &rarr; click <strong>Mark Done</strong>.
             </div>
             <div class="banner-btns">
               <button class="btn sm" id="expandAllBtn" type="button">Expand Visible</button>
@@ -125,12 +129,17 @@
       <!-- Instagram Full-Screen Reels Mode (Default on Mobile, Optional on Desktop) -->
       <div id="reelsShell" class="reels-shell hidden">
         <div class="reels-top-stories" id="reelsFilterStrip">
-          <button class="story-chip active" data-rfilter="all" type="button">All (38)</button>
+          <button class="story-chip active" data-rfilter="all" type="button">All (56)</button>
           <button class="story-chip" data-rfilter="today" type="button">Today + Due</button>
-          <button class="story-chip" data-rfilter="python" type="button">Python</button>
-          <button class="story-chip" data-rfilter="r1" type="button">Round 1</button>
-          <button class="story-chip" data-rfilter="r2" type="button">Round 2</button>
-          <button class="story-chip" data-rfilter="v6" type="button">v6 Stories</button>
+          <button class="story-chip" data-rfilter="mod:spark" type="button">Spark / PySpark</button>
+          <button class="story-chip" data-rfilter="mod:python" type="button">Python Coding</button>
+          <button class="story-chip" data-rfilter="mod:sql" type="button">SQL &amp; Redshift</button>
+          <button class="story-chip" data-rfilter="mod:modeling" type="button">Data Modeling</button>
+          <button class="story-chip" data-rfilter="mod:aws" type="button">AWS &amp; Projects</button>
+          <button class="story-chip" data-rfilter="mod:kafka" type="button">Kafka</button>
+          <button class="story-chip" data-rfilter="mod:behavioral" type="button">HR &amp; STAR</button>
+          <button class="story-chip" data-rfilter="r2" type="button">Round 2 Coding</button>
+          <button class="story-chip" data-rfilter="v6" type="button">v6 Resume</button>
           <button class="story-chip" data-rfilter="pending" type="button">Unchecked</button>
         </div>
         <div id="reelsFeed" class="reels-feed" tabindex="0" aria-label="Full-screen question feed — swipe up or down"></div>
@@ -194,12 +203,17 @@
           </div>
           <div class="mock-controls">
             <select id="mockCategory" aria-label="Mock drill category">
-              <option value="all">All Topics (Mixed)</option>
-              <option value="r1">Round 1 (Theory &amp; Concepts)</option>
-              <option value="r2">Round 2 (Coding &amp; Architecture)</option>
-              <option value="python">Python Arrays / Dicts / Strings</option>
-              <option value="v6">v6 Resume Stories Only</option>
-              <option value="pending">Unchecked Topics Only</option>
+              <option value="all">All Topics (56 Q&amp;As)</option>
+              <option value="mod:spark">Spark &amp; PySpark Q&amp;A</option>
+              <option value="mod:python">Python Round 2 Coding</option>
+              <option value="mod:sql">SQL &amp; Redshift Q&amp;A</option>
+              <option value="mod:modeling">Data Modeling &amp; SCD</option>
+              <option value="mod:aws">AWS &amp; v6 Projects</option>
+              <option value="mod:kafka">Kafka Basics</option>
+              <option value="mod:behavioral">HR &amp; STAR Stories</option>
+              <option value="r2">Round 2 Hands-On Only</option>
+              <option value="v6">v6 Resume Highlights</option>
+              <option value="pending">Unchecked Q&amp;As Only</option>
             </select>
             <button class="btn primary" id="nextCardBtn" type="button">Next Random ↻</button>
           </div>
