@@ -14,9 +14,14 @@
   ];
   const STORIES = window.V6_STORIES || [];
   const V6_SPECS = window.V6_QUICK_SPECS || [];
-
   const ALL_TASKS = [];
   const TASK_MAP = new Map();
+
+  const V6_EXCLUSIVE = (window.V6_EXCLUSIVE_GRILL || []).map((t) => {
+    const item = { ...t, moduleTitle: "Resume v6 Exclusive Architecture Grill" };
+    TASK_MAP.set(item.id, item);
+    return item;
+  });
   MODULES.forEach((mod, modIdx) => {
     mod.tasks = (mod.tasks || []).map((task, idx) => {
       const enriched = {
@@ -616,7 +621,7 @@
   // Renders
   // ---------------------------------------------------------
   function renderTopBarAndMeta(schedule) {
-    const done = state.completed.size;
+    const done = ALL_TASKS.filter((t) => state.completed.has(t.id)).length;
     const total = ALL_TASKS.length;
     const pct = total ? Math.round((done / total) * 100) : 0;
 
@@ -914,8 +919,8 @@
     const filterKey = state.classicFilter;
 
     const blocks = MODULES.map((mod) => {
-      // Keep related topic sequence while sorting p1 Must-Know -> p2 Core -> p3 Bonus cleanly!
-      const orderedModTasks = [...(mod.tasks || [])].sort((a, b) => (TIER_WEIGHT[a.tier] || 2) - (TIER_WEIGHT[b.tier] || 2));
+      // Preserve clean sequential Q1..Q98 order inside every Topic Q&A Bank!
+      const orderedModTasks = [...(mod.tasks || [])];
       const filteredTasks = orderedModTasks.filter((task) => {
         if (!taskMatchesFilter(task, filterKey, schedule)) return false;
         if (!q) return true;
@@ -1028,14 +1033,7 @@
   }
 
   function getV6GrillTasks() {
-    return [...ALL_TASKS]
-      .filter((t) => (t.tags || []).includes("v6_grill") || (t.tags || []).includes("v6"))
-      .sort((a, b) => {
-        const ag = (a.tags || []).includes("v6_grill") ? 0 : 1;
-        const bg = (b.tags || []).includes("v6_grill") ? 0 : 1;
-        if (ag !== bg) return ag - bg;
-        return (TIER_WEIGHT[a.tier] || 2) - (TIER_WEIGHT[b.tier] || 2);
-      });
+    return V6_EXCLUSIVE;
   }
 
   function renderStoriesView(schedule) {
@@ -1179,10 +1177,13 @@
   function openTodaySwipeAtTask(taskId) {
     state.todaySwipeOverride = true;
     const task = TASK_MAP.get(taskId);
-    const mod = MODULES.find((m) => m.id === (task && task.moduleId));
-    const ordered = mod ? [...mod.tasks].sort((a, b) => (TIER_WEIGHT[a.tier] || 2) - (TIER_WEIGHT[b.tier] || 2)) : [task];
+    const isV6Excl = V6_EXCLUSIVE.some((v) => v.id === taskId);
+    const mod = !isV6Excl ? MODULES.find((m) => m.id === (task && task.moduleId)) : null;
+    const ordered = isV6Excl
+      ? V6_EXCLUSIVE
+      : (mod ? [...mod.tasks] : [task]);
     state.todayFocus = task ? {
-      label: mod ? `${mod.title} (${ordered.length} Qs)` : task.title,
+      label: isV6Excl ? `Resume v6 Exclusive Grill (${V6_EXCLUSIVE.length} Qs)` : (mod ? `${mod.title} (${ordered.length} Qs)` : task.title),
       taskIds: ordered.map((t) => t.id)
     } : null;
     switchView("today");
@@ -1196,7 +1197,7 @@
   function openTopicInTodaySwipe(modId) {
     const mod = MODULES.find((m) => m.id === modId);
     if (!mod) return;
-    const ordered = [...(mod.tasks || [])].sort((a, b) => (TIER_WEIGHT[a.tier] || 2) - (TIER_WEIGHT[b.tier] || 2));
+    const ordered = [...(mod.tasks || [])];
     state.todaySwipeOverride = true;
     state.todayFocus = {
       label: `${mod.title} (${ordered.length} Qs)`,

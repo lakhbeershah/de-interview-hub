@@ -637,3 +637,238 @@ window.V6_STORIES = [
     ]
   }
 ];
+
+window.V6_EXCLUSIVE_GRILL = [
+  {
+    id: "v6_r1",
+    round: "r1",
+    tier: "p1",
+    tags: ["v6", "v6_exclusive"],
+    mins: "5 min",
+    title: "R1. Why Redshift + Snowflake Schema in Project 1 instead of One Big Table (OBT), Star Schema, or External Data Warehouses?",
+    spoken: "Since our pharma client ecosystem was 100% AWS-native (S3, Glue, Lambda, IAM, VPC), Amazon Redshift gave seamless VPC security, native S3 parallel COPY, and predictable RA3 node pricing without procuring extra vendor contracts. Inside our Redshift Reporting layer, we chose Snowflake Schema over One Big Table (OBT) or pure flat Star Schema because pharma territory hierarchies—Doctors linking to Clinics, Specialties, Parent Hospital Systems, and Brick Territories—changed frequently across 20+ tables. Normalizing shared sub-dimensions avoided updating millions of denormalized OBT rows on every rep realignment while DISTKEY and SORTKEY kept Tableau queries sub-second.",
+    intuition: [
+      "<strong>Why Redshift:</strong> Native AWS VPC + S3 COPY + RA3 storage decoupling.",
+      "<strong>Why Snowflake Schema:</strong> Pharma territory &amp; physician hierarchies mutate constantly—normalizing dims stops massive duplicate rewrites!"
+    ],
+    codeLang: "",
+    code: "",
+    trap: "If asked 'When WOULD you pick flat Star Schema / OBT instead?' Say: For ultra-simple append-only event clickstreams with zero changing sub-hierarchies."
+  },
+  {
+    id: "v6_r2",
+    round: "r1",
+    tier: "p1",
+    tags: ["v6", "v6_exclusive"],
+    mins: "4 min",
+    title: "R2. Project 1 Architecture Defense: Why S3 Raw -> Glue -> S3 Refined -> Lambda COPY instead of Athena -> Tableau directly?",
+    spoken: "Querying S3 via Athena directly from Tableau sounds simpler, but fails two enterprise requirements across 20+ pharma tables: first, Athena charges $5 per TB scanned cleanly on ad-hoc exploration, yet dozens of business analysts clicking heavy multi-table BI filters all day drives erratic query latency and unpredictable scan bills; second, relational multi-step SCD Type 2 history merges across 20+ conformed entities belong cleanly inside an ACID/transactional Redshift warehouse. Putting Refined Parquet in S3 lets QA query early via Athena while Lambda async COPY feeds Redshift reliably for BI.",
+    intuition: [
+      "<strong>Athena = Ad-hoc S3 QA</strong> (`$5/TB`, zero cluster idle cost); <strong>Redshift = Concurrent BI + Stored-Proc SCD2 joins</strong> across 20+ tables!"
+    ],
+    codeLang: "",
+    code: "",
+    trap: "Never bash Athena—position Athena as the fast S3 validation/QA layer BEFORE structured warehouse reporting!"
+  },
+  {
+    id: "v6_r3",
+    round: "r1",
+    tier: "p1",
+    tags: ["v6", "v6_exclusive"],
+    mins: "5 min",
+    title: "R3. Sample Schema Walkthrough: What Fact & Dimension tables sat in your 20+ tables (100GB+), and what was row cardinality?",
+    spoken: "Across our 20+ pharma warehouse tables totaling 100GB+, core Fact tables included fact_rx_claims (~400M+ historical rows tracking TRx/NRx prescription volume), fact_rep_calls (~80M field doctor visit interactions), and fact_product_metrics (daily territory KPI snapshots). Supporting Dimension and Snowflake sub-dimension tables included dim_doctor (NPI/specialty, SCD Type 2), dim_hospital, dim_territory_brick, dim_product_brand, dim_sales_rep (SCD Type 2 for territory shifts), and dim_calendar. Aligning DISTKEY on doctor_id or territory_id co-located large Fact and Dimension joins on identical compute slices.",
+    intuition: [
+      "Naming real Fact/Dim schemas (`fact_rx_claims`, `fact_rep_calls`, `dim_doctor`, `dim_territory_brick`) proves 100% hands-on ownership!"
+    ],
+    codeLang: "sql",
+    code: `-- Sample Fact Distribution & Sort Design on 400M+ row table:
+CREATE TABLE conformed.fact_rx_claims (
+  claim_id VARCHAR(36), doctor_sk BIGINT, territory_id INT,
+  rx_date DATE, trx_qty INT, nrx_qty INT
+)
+DISTSTYLE KEY DISTKEY (doctor_sk)
+COMPOUND SORTKEY (rx_date, territory_id);`,
+    trap: "Why put `rx_date` FIRST inside COMPOUND SORTKEY? Almost every Tableau filter & incremental cleanup slices by date range first!"
+  },
+  {
+    id: "v6_r4",
+    round: "r1",
+    tier: "p1",
+    tags: ["v6", "v6_exclusive"],
+    mins: "5 min",
+    title: "R4. 70% SQL Tuning Proof: Exact before/after runtime & which Redshift system tables (`STL_EXPLAIN`, `SVL_QUERY_REPORT`) you checked?",
+    spoken: "Before optimization, our heaviest nightly Conformed stored-procedure chain on 100GB+ pharma tables took roughly 95 to 110 minutes—regularly risking morning SLA misses. By querying SVL_QUERY_REPORT, STL_ALERT_EVENT_LOG, and STL_EXPLAIN inside Redshift (and EXPLAIN ANALYZE in Postgres), I caught nested DS_BCAST_INNER broadcast warnings, high disk-spill flags (is_diskbased = 't'), and bloated unsorted ghost rows via SVV_TABLE_INFO. After moving cursor logic to set-based staging joins, aligning DISTKEY/SORTKEY, rewriting date predicates sargably, and scheduling VACUUM/ANALYZE, total batch runtime dropped to under 30 minutes—a ~70% speedup.",
+    intuition: [
+      "<strong>Pro Redshift System Tables to Name:</strong> <code>SVL_QUERY_REPORT</code> (disk spills), <code>STL_ALERT_EVENT_LOG</code> (broadcast/nested-loop warnings), <code>SVV_TABLE_INFO</code> (unsorted/skewed %)."
+    ],
+    codeLang: "sql",
+    code: `SELECT query, segment, step, is_diskbased, rows, workmem
+FROM svl_query_report WHERE is_diskbased = 't' ORDER BY rows DESC LIMIT 10;`,
+    trap: "What does DS_BCAST_INNER in STL_EXPLAIN mean? Redshift broadcast an inner table across all compute nodes because DISTKEYs didn't match!"
+  },
+  {
+    id: "v6_r5",
+    round: "r1",
+    tier: "p1",
+    tags: ["v6", "v6_exclusive"],
+    mins: "5 min",
+    title: "R5. Project 2 Race Condition Defense: Monthly vs Hourly EventBridge runs & rep edits colliding?",
+    spoken: "In Project 2, EventBridge runs both a full monthly baseline rebuild and hourly/incremental re-optimization triggers. If an hourly run fired while the monthly run was still computing, or two rep updates fired minutes apart, naive appends could overwrite schedules or duplicate Salesforce calendar events. To prevent race conditions, Lambda checks a pipeline control flag (territory lock status in our control table / DynamoDB) before launching optimization: hourly runs process only dirty territory_id slices using dynamic partition isolation and push idempotent composite external-ID upserts (rep_id + visit_date + doctor_id) into Salesforce Territory Manager.",
+    intuition: [
+      "<strong>2 Locks Against Corruption:</strong> Control-table concurrency check (no simultaneous territory run) + Composite External-ID Upsert in Salesforce!"
+    ],
+    codeLang: "",
+    code: "",
+    trap: "If Salesforce API rejects 2 of 500 territory records (bad clinic ID), what happens? Log partial failures to CloudWatch/DLQ while committing valid reps cleanly!"
+  },
+  {
+    id: "v6_r6",
+    round: "r1",
+    tier: "p1",
+    tags: ["v6", "v6_exclusive"],
+    mins: "4 min",
+    title: "R6. Project 2 ECS Sizing & Why Self-Hosted OSRM instead of Google Maps API or AWS Location Matrix?",
+    spoken: "Google Maps Distance Matrix API brings strict per-element billing and enterprise data-residency compliance restrictions with pharma HCP home/clinic addresses, while Amazon Location Service matrix APIs throttled high-volume N-by-N monthly calculations and raised unit API costs. Running open-source OSRM inside Docker on Amazon ECS Fargate inside our own private VPC solved privacy, rate limits, and cost simultaneously: we allocated right-sized tasks (4 vCPU, 16 GB RAM matching the contracted regional OpenStreetMap MLD road graph loaded cleanly in RAM) with auto-scaling only during active optimization windows.",
+    intuition: [
+      "<strong>3 Wins of In-VPC ECS OSRM:</strong> Zero external pharma PII leaves VPC + zero API matrix throttling + fixed predictable Fargate cost!"
+    ],
+    codeLang: "",
+    code: "",
+    trap: "Why MLD (Multi-Level Dijkstra) vs CH (Contraction Hierarchies) in OSRM? Both give millisecond shortest paths—CH is ultra-fast for static car matrices, MLD supports live traffic edge updates!"
+  },
+  {
+    id: "v6_r7",
+    round: "r1",
+    tier: "p1",
+    tags: ["v6", "v6_exclusive"],
+    mins: "4 min",
+    title: "R7. Project 2 Greedy Optimization Model: What real-world Pharma constraints went into your model?",
+    spoken: "Pure Travelling Salesperson shortest distance fails real field sales because visiting a low-potential clinic nearby wastes time over a high-priority DT target slightly farther away. Using clean Glue-refined matrices, the Greedy prioritization algorithm scores candidate next stops by Opportunity + DT priority weight divided by OSRM driving travel time, subject to daily working-hour shift limits (e.g., max 8 hrs driving + call windows), TM home start/end anchors, Veeva call-frequency cooldown caps (never schedule the same doctor twice inside cooldown days), and clinic visiting-hour windows.",
+    intuition: [
+      "<strong>Key formula logic:</strong> Maximize <code>Priority Score / Travel Time</code> within Shift Hours + Cooldown constraints!"
+    ],
+    codeLang: "",
+    code: "",
+    trap: "Notice you don't need complex ML hype—explaining clear weighted priority heuristics + real field constraints sounds 100% authentic!"
+  },
+  {
+    id: "v6_r8",
+    round: "r1",
+    tier: "p1",
+    tags: ["v6", "v6_exclusive"],
+    mins: "4 min",
+    title: "R8. Step Functions -> Databricks Cutover: How did you migrate without breaking production & manage S3 IAM?",
+    spoken: "For migrating Product Metrics cleanly off AWS Step Functions to Databricks Workflows, we never did a risky big-bang shutoff. First we built modular Databricks Workflow notebooks backed by Unity Catalog Storage Credentials (bound cleanly via AWS IAM Role Trust Policy so Databricks clusters accessed refined S3 buckets cleanly inside VPC without static keys). Second, we ran parallel shadow runs for a week comparing Step Functions outputs vs Databricks outputs on row counts and revenue sums. Once reconciliations matched 100% for consecutive runs, we paused Step Functions triggers cleanly and switched alerts to Databricks Workflows.",
+    intuition: [
+      "Always name <strong>Parallel Shadow Run + Row/Metric Reconciliation</strong> before cutting legacy orchestration triggers!"
+    ],
+    codeLang: "",
+    code: "",
+    trap: "What did Databricks access on AWS S3? IAM Instance Profile / Unity Catalog Storage Credential role allowing S3 read/write inside VPC!"
+  },
+  {
+    id: "v6_r9",
+    round: "r1",
+    tier: "p1",
+    tags: ["v6", "v6_exclusive"],
+    mins: "4 min",
+    title: "R9. Databricks Associate Question: If rebuilding Project 1 cleanly today with Databricks + Unity Catalog, what changes?",
+    spoken: "Project 1 was architected cleanly on S3, Glue, Lambda COPY, and Redshift in 2021 for BI compatibility. If greenfield-designing it today with my 2026 Databricks experience, I would replace custom CSV Glue cleaning + S3 Raw event polling with Databricks Auto Loader (cloudFiles) writing Bronze Delta tables, implement declarative DLT / Spark expectations into Silver Delta with automatic Liquid Clustering (CLUSTER BY) instead of rigid folders, govern all tables end-to-end via Unity Catalog 3-level namespaces with automatic lineage, and run Photon-enabled SQL Warehouses or Delta Sharing—eliminating intermediate Parquet->Redshift duplication.",
+    intuition: [
+      "Shows both historical delivery mastery (AWS Glue/Redshift) AND forward-looking certified Databricks architecture thinking!"
+    ],
+    codeLang: "",
+    code: "",
+    trap: "Respect legacy decisions while showing evolution: Glue + Redshift fit client's 2021 stack; Auto Loader + Delta + UC streamlines it today!"
+  },
+  {
+    id: "v6_r10",
+    round: "r1",
+    tier: "p2",
+    tags: ["v6", "v6_exclusive"],
+    mins: "4 min",
+    title: "R10. TCS Team Structure, Ownership & Sample ServiceNow P1 Incident Walkthrough?",
+    spoken: "On our TCS pharma data engagement (5–8 member cross-functional squad alongside onsite leads and BI analysts), I operated as a senior hands-on Data Engineer owning ingestion, Redshift transformations, and production ServiceNow SLAs. In one P1 ServiceNow incident, an upstream vendor dropped a CSV with 2 shifted columns and malformed timestamps at 3 AM, quarantining rows cleanly without corrupting Gold tables. Checking CloudWatch error logs and our S3 Quarantine path immediately surfaced the exact broken header; we aligned with the vendor contact cleanly, applied a backward-compatible parser patch via PR, and ran an idempotent batch replay inside the morning Tableau SLA.",
+    intuition: [
+      "Proves <strong>Production Calm + End-to-End Ownership</strong> without heroics or exaggeration!"
+    ],
+    codeLang: "",
+    code: "",
+    trap: "Keep team size realistic (5–8 engineers + onsite leads)—never claim you single-handedly built an entire 50-person platform!"
+  },
+  {
+    id: "v6_r11",
+    round: "r2",
+    tier: "p2",
+    tags: ["v6", "v6_exclusive"],
+    mins: "4 min",
+    title: "R11. Hello App Store Failure Edge Cases: What happens if an upstream API/APK breaks or SHA-256 checksum mismatches?",
+    spoken: "Because Hello App Store's GitHub Actions cron pulls releases from external open-source repos, upstream tags or asset URLs can fail or change. Inside the Python sync pipeline, any HTTP failure (with 3 retries), missing release asset, or SHA-256 digest mismatch aborts publishing that broken build into apps.json and preserves the last known good apps.json snapshot cleanly on GitHub Pages—exactly like staging-to-production validation gates in ETL so users on Android TV/Phones never receive corrupt binaries. On TV without Play Store, lightweight sideloading + local socket discovery connect phone and TV seamlessly over Wi-Fi.",
+    intuition: [
+      "Treat CI/CD asset failures identically to Data Quality gates: <strong>never overwrite last known good Gold JSON if validation fails</strong>!"
+    ],
+    codeLang: "",
+    code: "",
+    trap: "Great tie-in between personal project engineering and ETL data-quality circuit breakers!"
+  },
+  {
+    id: "v6_r12",
+    round: "r1",
+    tier: "p2",
+    tags: ["v6", "v6_exclusive"],
+    mins: "3 min",
+    title: "R12. Resume Immediate Joiner Check: How do you clearly explain 5+ YOE at TCS alongside Immediate Joiner status?",
+    spoken: "When recruiters or HR confirm my Immediate Joiner tag on Resume v6 alongside my TCS Systems Engineer experience (Oct 2021 – Present), I explain clearly and transparently upfront: share my exact current release / notice-period status cleanly (whether already serving notice / on bench release readiness / early buyout availability), confirm complete formal relieving documents, payslips, and Form-16 readiness for BGV, and emphasize my full-time 16-year B.Tech degree from PDM University plus relocation flexibility across India.",
+    intuition: [
+      "Never give vague answers on notice period to HR—align exact earliest joining date and confirm full TCS BGV document readiness!"
+    ],
+    codeLang: "",
+    code: "",
+    trap: "Keep HR timeline 100% consistent across Naukri, workday portals, and spoken calls!"
+  }
+];
+
+window.V6_STORIES = [
+  {
+    title: "Story 1: Flagship 70% SQL / PL-SQL Query Optimization (TCS Pharma)",
+    meta: "100GB+ Datasets · 20+ Tables · PostgreSQL / PL-SQL · Redshift ra3.xlplus · Snowflake Schema",
+    points: [
+      "Problem: Legacy batch stored procedures on 100GB+ pharma datasets across 20+ tables ran slowly, threatening ServiceNow/BI reporting SLAs.",
+      "Action: Analyzed EXPLAIN / SVL_QUERY_REPORT plans; replaced cursor loops with set-based staging joins, converted non-sargable dates to range predicates, aligned Redshift DISTKEY/SORTKEY + WLM queues, switched full truncates to incremental merges, and scheduled ANALYZE/VACUUM.",
+      "Result: Cut SQL query execution runtime by 70% with reliable SCD Type 1 & 2 history."
+    ]
+  },
+  {
+    title: "Story 2: Project 1 — Event-Driven AWS ETL & Redshift Medallion (2021–2025, 4 Yrs)",
+    meta: "S3 · Glue 3.0/4.0 (G.1X) · Athena · Lambda (Data API COPY) · Redshift · Tableau",
+    points: [
+      "Flow: Multi-source CSV/JSON ingestion (~0.5–3 GB/day) into S3 Raw -> Email alert + Glue cleaning/null handling -> S3 Refined Snappy Parquet + Athena ad-hoc querying -> Lambda async Redshift COPY.",
+      "Modeling: 3 Redshift Medallion layers (Staging -> Conformed -> Reporting) in Snowflake Schema + Tableau Extracts/SQA Live views."
+    ]
+  },
+  {
+    title: "Story 3: Project 2 — Sales Rep Route Optimization (2025–Present, 1 Yr)",
+    meta: "EventBridge · Glue PySpark · Lambda · Redshift · Location Service · ECS OSRM · Veeva · Salesforce",
+    points: [
+      "Flow: Monthly full + hourly/incremental EventBridge jobs pull Veeva CRM feeds + Redshift DT, Opportunity & TM home addresses (~5–15 GB monthly, <200 MB hourly territory slices).",
+      "Tech Fix: Geocoded via AWS Location Service, moved heavy road distance matrices to in-VPC OSRM Docker on Amazon ECS to remove API limits, tuned Glue PySpark (caching, partitioning, broadcast), pushed schedules to Salesforce Territory Manager."
+    ]
+  },
+  {
+    title: "Story 4: Databricks Workflows Migration, Unity Catalog & 20% Cost Savings",
+    meta: "Databricks Certified DE Associate (2026) · Workflows · Unity Catalog · Delta Lake · Auto Loader",
+    points: [
+      "Migration: Moved high-volume Product Metrics orchestration from AWS Step Functions into Databricks Workflows via parallel shadow validation, co-locating compute near S3 with Job Compute, Photon & Secret Scopes.",
+      "Governance & Cost: Unity Catalog 3-level namespace + Storage Credentials + Glue G.1X Auto Scaling + Parquet Athena scans + ECS OSRM + S3 Lifecycle delivered 20% runtime/cost reduction."
+    ]
+  },
+  {
+    title: "Story 5: Hello App Store Personal Project & TCS Leadership / ServiceNow SLAs",
+    meta: "CleanYourTV Base · Python + GitHub Actions REST Sync · SHA-256 · QR Remote · Mentoring & KT",
+    points: [
+      "Hello App Store: 8 lightweight apps (Android TV/Tablet/Phone) synced via scheduled Python + GitHub Actions REST API with SHA-256 integrity checks & ultra-low-latency Wi-Fi remote.",
+      "Leadership: Mentored junior engineers (KT sessions, SQL/Glue PR reviews), managed ServiceNow P1/P2 SLAs, and led Jira Agile delivery with onsite/non-tech stakeholders."
+    ]
+  }
+];
