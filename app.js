@@ -1,447 +1,1424 @@
 (function () {
   "use strict";
 
+  const START_DATE = "2026-12-24"; // Day 1
+  const TASKS_PER_DAY = 2;
+  const STORAGE_KEY = "lakhbeer_de_hub_v2";
+  const LEGACY_KEYS = ["de_prep_state_v1", "lakhbeer_de_hub_v1"];
+  const VIEW_ORDER = ["today", "roadmap", "calendar", "stories", "mock"];
+
   const MODULES = [
     ...(window.PREP_MODULES_PART1 || []),
-    ...(window.PREP_MODULES_PART2 || []),
+    ...(window.PREP_MODULES_PART2 || [])
   ];
   const STORIES = window.V6_STORIES || [];
-  const STORAGE_KEY = "de_prep_hub_v6_done";
-  const THEME_KEY = "de_prep_hub_v6_theme";
 
-  let completed = loadSet(STORAGE_KEY);
-  let activeFilter = "all";
-  let searchQuery = "";
-  let currentMockTask = null;
+  const ALL_TASKS = [];
+  const TASK_MAP = new Map();
+  MODULES.forEach((mod) => {
+    (mod.tasks || []).forEach((task) => {
+      const enriched = {
+        ...task,
+        moduleId: mod.id,
+        moduleWeek: mod.week || "",
+        moduleTitle: mod.title,
+        moduleGoal: mod.goal || ""
+      };
+      ALL_TASKS.push(enriched);
+      TASK_MAP.set(enriched.id, enriched);
+    });
+  });
 
-  const $ = (sel) => document.querySelector(sel);
-  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
-
-  function loadSet(key) {
-    try {
-      const raw = localStorage.getItem(key);
-      return new Set(raw ? JSON.parse(raw) : []);
-    } catch (_) {
-      return new Set();
-    }
+  // ---------------------------------------------------------
+  // Date helpers (local wall-clock YYYY-MM-DD, DST-safe UTC math)
+  // ---------------------------------------------------------
+  function pad2(n) {
+    return String(n).padStart(2, "0");
   }
 
-  function saveSet() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([...completed]));
-    } catch (_) {}
+  function todayLocalStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   }
 
-  function esc(str) {
+  function addDaysStr(dateStr, delta) {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + delta));
+    return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+  }
+
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const DAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  function formatShortDate(dateStr) {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return `${MONTHS[dt.getUTCMonth()]} ${d}`;
+  }
+
+  function formatFullDate(dateStr) {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return `${DAYS_SHORT[dt.getUTCDay()]}, ${MONTHS[dt.getUTCMonth()]} ${d}, ${y}`;
+  }
+
+  function escapeHtml(str) {
+    if (str === null || str === undefined) return "";
     return String(str)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
-  function allTasks() {
-    const out = [];
-    for (const m of MODULES) {
-      for (const t of m.tasks) out.push({ ...t, moduleId: m.id, moduleTitle: m.title });
+  function formatMins(mins) {
+    const s = String(mins || "10 min").trim();
+    return /min/i.test(s) ? s : `${s} min`;
+  }
+
+  function copyText(text, btnEl) {
+    if (!text) return;
+    const prev = btnEl ? btnEl.textContent : "";
+    const done = () => {
+      if (!btnEl) return;
+      btnEl.textContent = btnEl.classList.contains("rail-btn") ? "✓" : "Copied!";
+      setTimeout(() => {
+        btnEl.textContent = prev;
+      }, 1200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+    } else {
+      fallbackCopy(text, done);
     }
-    return out;
   }
 
-  function matchesFilter(task, filterName, query) {
-    if (filterName === "r1" && task.round !== "r1") return false;
-    if (filterName === "r2" && task.round !== "r2") return false;
-    if (filterName === "python" && !(task.tags || []).includes("python")) return false;
-    if (filterName === "v6" && !(task.tags || []).includes("v6")) return false;
-    if (filterName === "pending" && completed.has(task.id)) return false;
-
-    if (query) {
-      const hay = [
-        task.title,
-        task.spoken,
-        (task.intuition || []).join(" "),
-        task.code || "",
-        task.trap || "",
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!hay.includes(query)) return false;
+  function fallbackCopy(text, cb) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      if (cb) cb();
+    } catch (_) {
+      // Ignore copy fallback errors
     }
-    return true;
   }
 
-  function updateGlobalProgress() {
-    const tasks = allTasks();
-    const total = tasks.length;
-    const done = tasks.filter((t) => completed.has(t.id)).length;
-    const pct = total ? Math.round((done / total) * 100) : 0;
+  // ---------------------------------------------------------
+  // Persistent State
+  // ---------------------------------------------------------
+  function loadState() {
+    let parsed = null;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) parsed = JSON.parse(raw);
+    } catch (_) {
+      parsed = null;
+    }
 
-    $("#doneCount").textContent = done;
-    $("#totalCount").textContent = total;
-    $("#overallPct").textContent = `${pct}%`;
-    $("#overallFill").style.width = `${pct}%`;
+    let migratedCompleted = [];
+    if (!parsed) {
+      for (const k of LEGACY_KEYS) {
+        try {
+          const oldRaw = localStorage.getItem(k);
+          if (oldRaw) {
+            const oldObj = JSON.parse(oldRaw);
+            if (Array.isArray(oldObj)) migratedCompleted = oldObj;
+            else if (oldObj && Array.isArray(oldObj.completed)) migratedCompleted = oldObj.completed;
+            if (migratedCompleted.length) break;
+          }
+        } catch (_) {
+          // ignore
+        }
+      }
+    }
 
-    const msgEl = $("#streakMsg");
-    if (done === 0) msgEl.textContent = "Daily Goal: Tick 3 sub-tasks (15–25 min each)";
-    else if (pct < 35) msgEl.textContent = `${done} done — Keep building momentum!`;
-    else if (pct < 75) msgEl.textContent = `${done} done (${pct}%) — Round 1 Ready Track`;
-    else if (pct < 100) msgEl.textContent = `${done} done (${pct}%) — Final Mock Sprint Mode`;
-    else msgEl.textContent = "100% Complete — Ready to Crack Round 1 & 2!";
+    return {
+      completed: new Set(parsed && Array.isArray(parsed.completed) ? parsed.completed : migratedCompleted),
+      leaveDays: new Set(parsed && Array.isArray(parsed.leaveDays) ? parsed.leaveDays : []),
+      theme: (parsed && parsed.theme) || "light",
+      view: (parsed && VIEW_ORDER.includes(parsed.view)) ? parsed.view : "today",
+      selectedDate: (parsed && parsed.selectedDate) || null,
+      reelsModeOverride: parsed && typeof parsed.reelsModeOverride === "boolean" ? parsed.reelsModeOverride : null,
+      classicFilter: "all",
+      reelsFilter: "all",
+      search: "",
+      openTasks: new Set(),
+      activeSegmentByTask: {},
+      mockIdx: 0,
+      mockFlipped: false,
+      mockPool: []
+    };
   }
 
-  function renderSidebar() {
-    const list = $("#moduleNavList");
-    list.innerHTML = MODULES.map((m) => {
-      const total = m.tasks.length;
-      const done = m.tasks.filter((t) => completed.has(t.id)).length;
-      const isDone = done === total && total > 0;
-      return `
-        <li>
-          <button type="button" class="module-nav-btn ${isDone ? "done" : ""}" data-jump="${esc(m.id)}">
-            <div>
-              <span class="mod-nav-title">${esc(m.title)}</span>
-              <span class="mod-nav-meta">${esc(m.week)}</span>
-            </div>
-            <span class="mod-count">${done}/${total}</span>
-          </button>
-        </li>`;
-    }).join("");
+  const state = loadState();
 
-    $$("[data-jump]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const target = document.getElementById("mod-" + btn.dataset.jump);
-        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+  function saveState() {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          completed: Array.from(state.completed),
+          leaveDays: Array.from(state.leaveDays),
+          theme: state.theme,
+          view: state.view,
+          selectedDate: state.selectedDate,
+          reelsModeOverride: state.reelsModeOverride
+        })
+      );
+    } catch (_) {
+      // Storage unavailable
+    }
+  }
+
+  function isMobileViewport() {
+    return window.innerWidth <= 920;
+  }
+
+  function isReelsActive() {
+    if (state.reelsModeOverride !== null) return state.reelsModeOverride;
+    return isMobileViewport();
+  }
+
+  // ---------------------------------------------------------
+  // Schedule Builder (Day 1 = 2026-12-24, 2 tasks/day + Leaves)
+  // ---------------------------------------------------------
+  function buildSchedule() {
+    const todayStr = todayLocalStr();
+    const days = [];
+    const dayByDate = new Map();
+    const taskToDay = new Map();
+
+    let cursor = 0;
+    let studyDayNum = 0;
+    let offset = 0;
+    const maxLoop = 120;
+
+    while (cursor < ALL_TASKS.length && offset < maxLoop) {
+      const dateStr = addDaysStr(START_DATE, offset);
+      const isLeave = state.leaveDays.has(dateStr);
+      const isToday = dateStr === todayStr;
+      const isPast = dateStr < todayStr;
+
+      if (isLeave) {
+        const entry = {
+          dateStr,
+          shortDate: formatShortDate(dateStr),
+          fullDate: formatFullDate(dateStr),
+          calendarDayNum: offset + 1,
+          studyDayNum: null,
+          isLeave: true,
+          isToday,
+          isPast,
+          tasks: [],
+          doneCount: 0,
+          status: "yellow",
+          statusLabel: "Leave (+1 Shift)"
+        };
+        days.push(entry);
+        dayByDate.set(dateStr, entry);
+      } else {
+        studyDayNum += 1;
+        const assigned = ALL_TASKS.slice(cursor, cursor + TASKS_PER_DAY);
+        cursor += assigned.length;
+
+        const doneCount = assigned.filter((t) => state.completed.has(t.id)).length;
+        let status = "upcoming";
+        let statusLabel = "Upcoming";
+
+        if (doneCount === assigned.length && assigned.length > 0) {
+          status = "green";
+          statusLabel = `Done (${doneCount}/${assigned.length})`;
+        } else if (isPast) {
+          if (doneCount === 0) {
+            status = "red";
+            statusLabel = `Missed (0/${assigned.length})`;
+          } else {
+            status = "yellow";
+            statusLabel = `Partial (${doneCount}/${assigned.length})`;
+          }
+        } else if (isToday) {
+          status = doneCount > 0 ? "yellow" : "today";
+          statusLabel = doneCount > 0 ? `In Progress (${doneCount}/${assigned.length})` : "Today Target";
+        } else if (doneCount > 0) {
+          status = "yellow";
+          statusLabel = `Ahead (${doneCount}/${assigned.length})`;
+        }
+
+        const entry = {
+          dateStr,
+          shortDate: formatShortDate(dateStr),
+          fullDate: formatFullDate(dateStr),
+          calendarDayNum: offset + 1,
+          studyDayNum,
+          isLeave: false,
+          isToday,
+          isPast,
+          tasks: assigned,
+          doneCount,
+          status,
+          statusLabel
+        };
+
+        days.push(entry);
+        dayByDate.set(dateStr, entry);
+        assigned.forEach((t) => taskToDay.set(t.id, entry));
+      }
+
+      offset += 1;
+    }
+
+    const missedDays = days.filter((d) => d.isPast && !d.isLeave && d.doneCount === 0);
+    const incompletePastDays = days.filter((d) => d.isPast && !d.isLeave && d.doneCount < d.tasks.length);
+    const overdueTasks = [];
+    incompletePastDays.forEach((d) => {
+      d.tasks.forEach((t) => {
+        if (!state.completed.has(t.id)) overdueTasks.push(t);
       });
     });
+
+    const greenDays = days.filter((d) => d.status === "green");
+    const yellowDays = days.filter((d) => d.status === "yellow");
+    const todayEntry = dayByDate.get(todayStr) || null;
+    const dueTodayTasks = todayEntry ? todayEntry.tasks : [];
+
+    return {
+      todayStr,
+      days,
+      dayByDate,
+      taskToDay,
+      missedDays,
+      incompletePastDays,
+      overdueTasks,
+      greenDays,
+      yellowDays,
+      todayEntry,
+      dueTodayTasks
+    };
   }
 
-  function renderLessonBody(t) {
-    const bullets = (t.intuition || []).map((item) => `<li>${item}</li>`).join("");
-    const codeBlock = t.code
+  // ---------------------------------------------------------
+  // DOM References
+  // ---------------------------------------------------------
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  const els = {
+    delayAlertBtn: $("#delayAlertBtn"),
+    delayAlertText: $("#delayAlertText"),
+    doneCount: $("#doneCount"),
+    totalCount: $("#totalCount"),
+    overallFill: $("#overallFill"),
+    overallPct: $("#overallPct"),
+    reelsToggleBtn: $("#reelsToggleBtn"),
+    themeToggle: $("#themeToggle"),
+    exportBtn: $("#exportBtn"),
+    importInput: $("#importInput"),
+    exportBtnMobile: $("#exportBtnMobile"),
+    importInputMobile: $("#importInputMobile"),
+    streakMsg: $("#streakMsg"),
+
+    topNavTabs: $("#topNavTabs"),
+    igBottomNav: $("#igBottomNav"),
+    mainViewport: $("#mainViewport"),
+
+    // Today
+    todayDateLabel: $("#todayDateLabel"),
+    todayHeading: $("#todayHeading"),
+    todaySubtext: $("#todaySubtext"),
+    startTodayReelsBtn: $("#startTodayReelsBtn"),
+    takeLeaveTodayBtn: $("#takeLeaveTodayBtn"),
+    missedWarningBanner: $("#missedWarningBanner"),
+    todayTasksHost: $("#todayTasksHost"),
+
+    // Roadmap / Reels
+    viewRoadmap: $("#view-roadmap"),
+    classicRoadmapShell: $("#classicRoadmapShell"),
+    resetProgressBtn: $("#resetProgressBtn"),
+    moduleNavList: $("#moduleNavList"),
+    searchInput: $("#searchInput"),
+    filterPills: $("#filterPills"),
+    expandAllBtn: $("#expandAllBtn"),
+    collapseAllBtn: $("#collapseAllBtn"),
+    modulesContainer: $("#modulesContainer"),
+    reelsShell: $("#reelsShell"),
+    reelsFilterStrip: $("#reelsFilterStrip"),
+    reelsFeed: $("#reelsFeed"),
+
+    // Calendar
+    calStatsHost: $("#calStatsHost"),
+    calendarGrid: $("#calendarGrid"),
+    selectedDayPanel: $("#selectedDayPanel"),
+    clearLeavesBtn: $("#clearLeavesBtn"),
+
+    // Stories & Mock
+    storiesContainer: $("#storiesContainer"),
+    mockCategory: $("#mockCategory"),
+    nextCardBtn: $("#nextCardBtn"),
+    mockCardHost: $("#mockCardHost")
+  };
+
+  // ---------------------------------------------------------
+  // Task Card Builder (Classic / Today / Selected Day)
+  // ---------------------------------------------------------
+  function buildTaskCardHtml(task, schedule, options = {}) {
+    const isDone = state.completed.has(task.id);
+    const isOpen = options.forceOpen || state.openTasks.has(task.id);
+    const dayInfo = schedule.taskToDay.get(task.id);
+
+    const roundBadge = task.round === "r1"
+      ? `<span class="badge b-r1">Round 1</span>`
+      : `<span class="badge b-r2">Round 2</span>`;
+    const v6Badge = (task.tags || []).includes("v6")
+      ? `<span class="badge b-v6">Resume v6</span>`
+      : "";
+    const dayBadge = dayInfo && dayInfo.studyDayNum
+      ? `<span class="badge b-day">Day ${dayInfo.studyDayNum} · ${escapeHtml(dayInfo.shortDate)}</span>`
+      : "";
+    const timeBadge = `<span class="badge b-time">${escapeHtml(formatMins(task.mins))}</span>`;
+
+    const intuitionItems = (task.intuition || [])
+      .map((line) => `<li>${line}</li>`)
+      .join("");
+
+    const codeSection = task.code
       ? `<div class="code-wrap">
           <div class="code-top">
-            <span>${esc(t.codeLang || "Code")}</span>
-            <button class="copy-btn" type="button" data-copy>Copy Code</button>
+            <span>${escapeHtml((task.codeLang || "code").toUpperCase())}</span>
+            <button type="button" class="copy-btn" data-copy-task="${escapeHtml(task.id)}">Copy Code</button>
           </div>
-          <pre><code>${esc(t.code)}</code></pre>
+          <pre><code class="language-${escapeHtml(task.codeLang || "text")}">${escapeHtml(task.code)}</code></pre>
         </div>`
       : "";
 
-    return `
-      <div class="spoken-box">
-        <div class="lesson-label">Speak This Out Loud (Interview Answer)</div>
-        <div>${esc(t.spoken)}</div>
+    const trapSection = task.trap
+      ? `<div class="trap-box">
+          <div class="lesson-label">⚠️ Interviewer Follow-up Trap</div>
+          <div>${escapeHtml(task.trap)}</div>
+        </div>`
+      : "";
+
+    return `<article class="task-card ${isDone ? "completed" : ""} ${isOpen ? "open" : ""}" data-task-id="${escapeHtml(task.id)}">
+      <div class="task-head" data-toggle-task="${escapeHtml(task.id)}">
+        <input type="checkbox" class="task-check" ${isDone ? "checked" : ""} data-check-task="${escapeHtml(task.id)}" aria-label="Mark completed" />
+        <div class="task-head-main">
+          <div class="task-badges">
+            ${roundBadge}${v6Badge}${dayBadge}${timeBadge}
+          </div>
+          <h3 class="task-title">${escapeHtml(task.title)}</h3>
+        </div>
+        <span class="toggle-arrow">${isOpen ? "Hide ▲" : "Study ▼"}</span>
       </div>
-      <div class="intuition-box">
-        <div class="lesson-label">Zero-Video Step-by-Step Intuition &amp; Dry Run</div>
-        <ul>${bullets}</ul>
+      <div class="task-body">
+        <div class="spoken-box">
+          <div class="lesson-label">🎙️ 60-Second Spoken Answer (Say This)</div>
+          <div>${escapeHtml(task.spoken)}</div>
+        </div>
+        <div class="intuition-box">
+          <div class="lesson-label">🧠 Step-by-Step Intuition &amp; Dry Run</div>
+          <ul>${intuitionItems}</ul>
+        </div>
+        ${codeSection}
+        ${trapSection}
+        <div class="task-actions">
+          <button type="button" class="btn sm" data-open-reel="${escapeHtml(task.id)}">📱 Open in Reels</button>
+          <button type="button" class="btn sm primary" data-check-task="${escapeHtml(task.id)}">
+            ${isDone ? "✓ Completed (Undo)" : "✓ Mark Task Done"}
+          </button>
+        </div>
       </div>
-      ${codeBlock}
-      <div class="trap-box">
-        <strong>Watch Out:</strong> ${esc(t.trap)}
-      </div>
-    `;
+    </article>`;
   }
 
-  function renderModules() {
-    const host = $("#modulesContainer");
-    const q = searchQuery.trim().toLowerCase();
-    const openIds = new Set($$(".task-card.open").map((el) => el.dataset.taskId));
+  // ---------------------------------------------------------
+  // Renders
+  // ---------------------------------------------------------
+  function renderTopBarAndMeta(schedule) {
+    const done = state.completed.size;
+    const total = ALL_TASKS.length;
+    const pct = total ? Math.round((done / total) * 100) : 0;
 
-    const htmlParts = [];
-    for (const m of MODULES) {
-      const visibleTasks = m.tasks.filter((t) => matchesFilter(t, activeFilter, q));
-      if (!visibleTasks.length) continue;
+    if (els.doneCount) els.doneCount.textContent = String(done);
+    if (els.totalCount) els.totalCount.textContent = String(total);
+    if (els.overallFill) els.overallFill.style.width = `${pct}%`;
+    if (els.overallPct) els.overallPct.textContent = `${pct}%`;
 
-      const doneInMod = m.tasks.filter((t) => completed.has(t.id)).length;
-      const cardsHtml = visibleTasks
-        .map((t) => {
-          const isDone = completed.has(t.id);
-          const isOpen = openIds.has(t.id);
-          const roundBadge =
-            t.round === "r1"
-              ? `<span class="badge b-r1">Round 1</span>`
-              : `<span class="badge b-r2">Round 2</span>`;
-          const v6Badge = (t.tags || []).includes("v6")
-            ? `<span class="badge b-v6">v6 Resume</span>`
-            : "";
-          const pyBadge = (t.tags || []).includes("python")
-            ? `<span class="badge b-r2">Python Coding</span>`
-            : "";
-
-          return `
-            <article class="task-card ${isDone ? "completed" : ""} ${isOpen ? "open" : ""}" data-task-id="${esc(t.id)}">
-              <div class="task-head" data-toggle="${esc(t.id)}">
-                <input class="task-check" type="checkbox" data-check="${esc(t.id)}" ${isDone ? "checked" : ""} aria-label="Mark ${esc(t.title)} complete" />
-                <div class="task-head-main">
-                  <div class="task-badges">
-                    ${roundBadge}${v6Badge}${pyBadge}
-                    <span class="badge b-time">⏱ ${esc(t.mins)}</span>
-                  </div>
-                  <h3 class="task-title">${esc(t.title)}</h3>
-                </div>
-                <span class="toggle-arrow">${isOpen ? "Hide ▲" : "Study ▼"}</span>
-              </div>
-              <div class="task-body">
-                ${renderLessonBody(t)}
-                <div class="task-actions">
-                  <button class="btn primary sm" type="button" data-complete-next="${esc(t.id)}">
-                    ${isDone ? "Completed ✓ (Next →)" : "Mark Complete & Next →"}
-                  </button>
-                </div>
-              </div>
-            </article>`;
-        })
-        .join("");
-
-      htmlParts.push(`
-        <section class="module-block" id="mod-${esc(m.id)}">
-          <div class="module-header">
-            <div>
-              <div class="module-kicker">${esc(m.week)}</div>
-              <h2 class="module-title">${esc(m.title)}</h2>
-              <p class="module-goal">${esc(m.goal)}</p>
-            </div>
-            <div class="module-prog-box">
-              <div class="module-prog-text">${doneInMod} / ${m.tasks.length} Done</div>
-            </div>
-          </div>
-          <div class="task-list">${cardsHtml}</div>
-        </section>`);
+    // Delay Alert Pill
+    if (els.delayAlertBtn && els.delayAlertText) {
+      const incompleteCount = schedule.incompletePastDays.length;
+      const overdueTasks = schedule.overdueTasks.length;
+      els.delayAlertBtn.classList.toggle("behind", overdueTasks > 0);
+      if (overdueTasks > 0) {
+        els.delayAlertText.textContent = `⚠️ ${incompleteCount} Day Delay (${overdueTasks} due)`;
+      } else if (state.leaveDays.size > 0) {
+        els.delayAlertText.textContent = `🟡 ${state.leaveDays.size} Leave · On Track`;
+      } else {
+        els.delayAlertText.textContent = "0 Delay · On Track";
+      }
     }
 
-    host.innerHTML = htmlParts.length
-      ? htmlParts.join("")
-      : `<div class="story-card"><h3>No matching sub-tasks</h3><p>Try clearing the search box or switching the filter pill to <strong>All</strong>.</p></div>`;
+    if (els.streakMsg) {
+      if (done === 0) {
+        els.streakMsg.textContent = "Start Day 1 today (2 tasks/day -> ready in 19 study days!).";
+      } else if (done === total) {
+        els.streakMsg.textContent = "100% Complete! Full Accenture Round 1 + Round 2 ready.";
+      } else {
+        els.streakMsg.textContent = `${done}/${total} mastered · ${schedule.greenDays.length} green day(s)`;
+      }
+    }
 
-    wireTaskEvents();
-    renderSidebar();
-    updateGlobalProgress();
+    // Classic vs Instagram Reels toggle (use .hidden class matching CSS !important)
+    const reelsOn = isReelsActive();
+    if (els.reelsToggleBtn) {
+      els.reelsToggleBtn.classList.toggle("primary", reelsOn);
+      els.reelsToggleBtn.textContent = reelsOn ? "📱 Reels: ON" : "📱 Reels: OFF";
+    }
+    if (els.classicRoadmapShell && els.reelsShell) {
+      els.classicRoadmapShell.classList.toggle("hidden", reelsOn);
+      els.reelsShell.classList.toggle("hidden", !reelsOn);
+      if (reelsOn && isMobileViewport()) {
+        const topH = document.querySelector(".topbar")?.getBoundingClientRect().height || 78;
+        const navH = els.igBottomNav ? els.igBottomNav.getBoundingClientRect().height || 56 : 0;
+        const avail = Math.max(400, Math.floor(window.innerHeight - topH - navH - 14));
+        els.reelsShell.style.height = `${avail}px`;
+      } else {
+        els.reelsShell.style.height = "";
+      }
+    }
   }
 
-  function wireTaskEvents() {
-    $$("[data-check]").forEach((cb) => {
-      cb.addEventListener("click", (e) => e.stopPropagation());
-      cb.addEventListener("change", () => {
-        const id = cb.dataset.check;
-        if (cb.checked) completed.add(id);
-        else completed.delete(id);
-        saveSet();
-        renderModules();
-      });
-    });
+  function renderTodayView(schedule) {
+    const todayStr = schedule.todayStr;
+    const isBeforeStart = todayStr < START_DATE;
+    const targetEntry = isBeforeStart ? schedule.dayByDate.get(START_DATE) : schedule.todayEntry;
 
-    $$("[data-toggle]").forEach((head) => {
-      head.addEventListener("click", (e) => {
-        if (e.target.matches("[data-check]")) return;
-        const card = head.closest(".task-card");
-        card.classList.toggle("open");
-        const arrow = card.querySelector(".toggle-arrow");
-        if (arrow) arrow.textContent = card.classList.contains("open") ? "Hide ▲" : "Study ▼";
-      });
-    });
+    if (els.todayDateLabel) {
+      if (isBeforeStart) {
+        els.todayDateLabel.textContent = `Starts ${formatShortDate(START_DATE)} (Day 1)`;
+      } else if (targetEntry && targetEntry.isLeave) {
+        els.todayDateLabel.textContent = `${formatFullDate(todayStr)} · Leave Day`;
+      } else if (targetEntry) {
+        els.todayDateLabel.textContent = `Day ${targetEntry.studyDayNum} · ${targetEntry.fullDate}`;
+      } else {
+        els.todayDateLabel.textContent = `${formatFullDate(todayStr)} · Schedule Complete`;
+      }
+    }
 
-    $$("[data-complete-next]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.dataset.completeNext;
-        completed.add(id);
-        saveSet();
-        const cards = $$(".task-card");
-        const idx = cards.findIndex((c) => c.dataset.taskId === id);
-        const nextCard = idx >= 0 && idx + 1 < cards.length ? cards[idx + 1] : null;
-        const nextId = nextCard ? nextCard.dataset.taskId : null;
-        renderModules();
-        if (nextId) {
-          const el = document.querySelector(`.task-card[data-task-id="${nextId}"]`);
-          if (el) {
-            el.classList.add("open");
-            const arrow = el.querySelector(".toggle-arrow");
-            if (arrow) arrow.textContent = "Hide ▲";
-            el.scrollIntoView({ behavior: "smooth", block: "center" });
-          }
-        }
-      });
-    });
+    if (els.takeLeaveTodayBtn) {
+      const todayIsLeave = state.leaveDays.has(todayStr);
+      els.takeLeaveTodayBtn.textContent = todayIsLeave
+        ? "Cancel Today's Leave"
+        : "Take Leave Today (+1 Shift)";
+    }
 
-    $$("[data-copy]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const codeText = btn.closest(".code-wrap").querySelector("code").textContent;
-        try {
-          await navigator.clipboard.writeText(codeText);
-          btn.textContent = "Copied ✓";
-          setTimeout(() => (btn.textContent = "Copy Code"), 1500);
-        } catch (_) {
-          btn.textContent = "Copy failed";
-        }
-      });
-    });
-  }
+    // Missed warning banner (toggle .hidden class)
+    if (els.missedWarningBanner) {
+      if (schedule.incompletePastDays.length > 0) {
+        const missedLabels = schedule.incompletePastDays
+          .slice(0, 5)
+          .map((d) => `${d.shortDate} (${d.doneCount}/${d.tasks.length})`)
+          .join(", ");
+        const extra = schedule.incompletePastDays.length > 5
+          ? ` +${schedule.incompletePastDays.length - 5} more`
+          : "";
+        els.missedWarningBanner.classList.remove("hidden");
+        els.missedWarningBanner.innerHTML = `
+          <div>
+            <strong>⚠️ ${schedule.incompletePastDays.length} Day(s) Delayed · ${schedule.overdueTasks.length} Pending Topic(s):</strong>
+            Incomplete target dates: <strong>${escapeHtml(missedLabels + extra)}</strong>. Finish them or mark a past date as Leave in Calendar.
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+            <button type="button" class="btn sm primary" id="catchUpReelsBtn">Catch Up in Reels</button>
+            <button type="button" class="btn sm" id="gotoCalFromBannerBtn">Open Calendar</button>
+          </div>
+        `;
+        const catchBtn = $("#catchUpReelsBtn");
+        const calBtn = $("#gotoCalFromBannerBtn");
+        if (catchBtn) catchBtn.addEventListener("click", () => openReelsFiltered("today"));
+        if (calBtn) calBtn.addEventListener("click", () => switchView("calendar"));
+      } else {
+        els.missedWarningBanner.classList.add("hidden");
+        els.missedWarningBanner.innerHTML = "";
+      }
+    }
 
-  function renderStories() {
-    $("#storiesContainer").innerHTML = STORIES.map(
-      (s) => `
-      <article class="story-card">
-        <h3>${esc(s.title)}</h3>
-        <div class="story-meta">${esc(s.meta)}</div>
-        <ul>${s.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
-      </article>`
-    ).join("");
-  }
-
-  function pickMockCard() {
-    const filter = $("#mockCategory").value;
-    const pool = allTasks().filter((t) => matchesFilter(t, filter, ""));
-    const host = $("#mockCardHost");
-
-    if (!pool.length) {
-      host.innerHTML = `<p>No questions match this filter right now (great job if everything is completed!).</p>`;
+    if (!targetEntry) {
+      const nextIncomplete = ALL_TASKS.filter((t) => !state.completed.has(t.id)).slice(0, 2);
+      if (els.todayHeading) {
+        els.todayHeading.textContent = nextIncomplete.length
+          ? "19-Day Plan Passed — Finish Remaining Topics"
+          : "All 38 Topics Completed! Revise via Mock Drill";
+      }
+      if (els.todaySubtext) {
+        els.todaySubtext.textContent = nextIncomplete.length
+          ? `${nextIncomplete.length} topics left overall. Knock them out right now!`
+          : "Switch to v6 Stories or Mock Drill to keep answers sharp.";
+      }
+      if (els.todayTasksHost) {
+        els.todayTasksHost.innerHTML = nextIncomplete.length
+          ? nextIncomplete.map((t) => buildTaskCardHtml(t, schedule, { forceOpen: true })).join("")
+          : `<div class="module-block" style="padding:18px;text-align:center;">🎉 Zero topics pending! Switch to <strong>v6 Stories</strong> or <strong>Mock Drill</strong>.</div>`;
+      }
       return;
     }
-    let chosen = pool[Math.floor(Math.random() * pool.length)];
-    if (pool.length > 1 && currentMockTask && chosen.id === currentMockTask.id) {
-      chosen = pool[(pool.indexOf(chosen) + 1) % pool.length];
-    }
-    currentMockTask = chosen;
 
-    const roundLabel = chosen.round === "r1" ? "Round 1 · Theory / Concepts" : "Round 2 · Coding / Architecture";
-    host.innerHTML = `
-      <div class="task-badges">
-        <span class="badge ${chosen.round === "r1" ? "b-r1" : "b-r2"}">${roundLabel}</span>
-        <span class="badge b-time">${esc(chosen.moduleTitle)}</span>
-      </div>
-      <h3 style="margin: 10px 0 6px; font-size: 1.12rem;">${esc(chosen.title)}</h3>
-      <p class="muted">Pause for 45–60 seconds and speak your answer aloud (or trace the code on paper) before revealing.</p>
-      <div class="mock-footer">
-        <button class="btn primary" id="revealMockBtn" type="button">Reveal Answer &amp; Code</button>
-        <button class="btn" id="markMockDoneBtn" type="button">${completed.has(chosen.id) ? "Completed ✓" : "Mark Topic Mastered ✓"}</button>
-      </div>
-      <div id="mockAnswer" class="mock-answer">
-        ${renderLessonBody(chosen)}
-      </div>
+    if (targetEntry.isLeave) {
+      if (els.todayHeading) els.todayHeading.textContent = "Today is Marked as Leave Day 🟡";
+      if (els.todaySubtext) {
+        els.todaySubtext.textContent = "Upcoming topics shifted +1 day forward with zero red penalty. Tap Cancel Leave if you still want to study today.";
+      }
+      if (els.todayTasksHost) {
+        const nextDay = schedule.days.find((d) => d.dateStr > targetEntry.dateStr && !d.isLeave);
+        const previewHtml = nextDay
+          ? nextDay.tasks.map((t) => buildTaskCardHtml(t, schedule)).join("")
+          : "";
+        els.todayTasksHost.innerHTML = `
+          <div class="module-block" style="padding:16px;">
+            Rest easy or get ahead! Next scheduled study day is <strong>${escapeHtml(nextDay ? nextDay.fullDate : "Complete")}</strong>.
+          </div>
+          ${previewHtml}
+        `;
+      }
+      return;
+    }
+
+    const doneToday = targetEntry.tasks.filter((t) => state.completed.has(t.id)).length;
+    if (els.todayHeading) {
+      els.todayHeading.textContent = doneToday === targetEntry.tasks.length
+        ? `Today's Target Complete (${doneToday}/${targetEntry.tasks.length} Green!)`
+        : `Today's Target (${doneToday}/${targetEntry.tasks.length} Done)`;
+    }
+    if (els.todaySubtext) {
+      els.todaySubtext.textContent = doneToday === targetEntry.tasks.length
+        ? "Today is marked Green on your calendar! Swipe left to practice Mock Drill or extra lessons."
+        : "Complete both assigned topics below before midnight to turn today Green on your calendar.";
+    }
+
+    if (els.todayTasksHost) {
+      const todayCards = targetEntry.tasks
+        .map((t, idx) => buildTaskCardHtml(t, schedule, { forceOpen: idx === 0 && !state.completed.has(t.id) }))
+        .join("");
+
+      const overdueBlock = schedule.overdueTasks.length > 0
+        ? `<section class="module-block">
+            <div class="module-header">
+              <div>
+                <div class="module-kicker" style="color:var(--rose);">Delay Catch-up</div>
+                <h3 class="module-title">Pending From Previous Days</h3>
+              </div>
+              <span class="module-prog-text" style="color:var(--rose);">${schedule.overdueTasks.length} due</span>
+            </div>
+            <div class="task-list">${schedule.overdueTasks.map((t) => buildTaskCardHtml(t, schedule)).join("")}</div>
+          </section>`
+        : "";
+
+      els.todayTasksHost.innerHTML = `
+        <section class="module-block">
+          <div class="module-header">
+            <div>
+              <div class="module-kicker">Day ${targetEntry.studyDayNum} Target · ${escapeHtml(targetEntry.shortDate)}</div>
+              <h3 class="module-title">Assigned Topics For Today</h3>
+            </div>
+            <span class="module-prog-text">${doneToday}/${targetEntry.tasks.length} done</span>
+          </div>
+          <div class="task-list">${todayCards}</div>
+        </section>
+        ${overdueBlock}
+      `;
+    }
+  }
+
+  function taskMatchesFilter(task, filterKey, schedule) {
+    const todayStr = schedule.todayStr;
+    const dayInfo = schedule.taskToDay.get(task.id);
+
+    if (filterKey === "pending") return !state.completed.has(task.id);
+    if (filterKey === "today") {
+      if (!dayInfo) return false;
+      return dayInfo.dateStr === todayStr || (!state.completed.has(task.id) && dayInfo.dateStr <= todayStr);
+    }
+    if (filterKey === "v6") return (task.tags || []).includes("v6");
+    if (filterKey === "r1") return task.round === "r1";
+    if (filterKey === "r2") return task.round === "r2";
+    if (filterKey === "python") return (task.tags || []).includes("python");
+    return true;
+  }
+
+  function renderClassicRoadmap(schedule) {
+    if (els.moduleNavList) {
+      els.moduleNavList.innerHTML = MODULES.map((mod) => {
+        const total = (mod.tasks || []).length;
+        const done = (mod.tasks || []).filter((t) => state.completed.has(t.id)).length;
+        return `<li>
+          <button type="button" class="module-nav-btn ${done === total && total > 0 ? "done" : ""}" data-jump-mod="${escapeHtml(mod.id)}">
+            <span>
+              <span class="mod-nav-title">${escapeHtml(mod.title)}</span>
+              <span class="mod-nav-meta">${escapeHtml(mod.week || "")}</span>
+            </span>
+            <span class="mod-count">${done}/${total}</span>
+          </button>
+        </li>`;
+      }).join("");
+    }
+
+    if (!els.modulesContainer) return;
+    const q = state.search.trim().toLowerCase();
+    const filterKey = state.classicFilter;
+
+    const blocks = MODULES.map((mod) => {
+      const filteredTasks = (mod.tasks || []).filter((task) => {
+        if (!taskMatchesFilter(task, filterKey, schedule)) return false;
+        if (!q) return true;
+        const haystack = [
+          task.title,
+          task.spoken,
+          task.code || "",
+          task.trap || "",
+          mod.title
+        ].join(" ").toLowerCase();
+        return haystack.includes(q);
+      });
+
+      if (!filteredTasks.length) return "";
+
+      const total = (mod.tasks || []).length;
+      const done = (mod.tasks || []).filter((t) => state.completed.has(t.id)).length;
+      const cardsHtml = filteredTasks.map((t) => buildTaskCardHtml(t, schedule)).join("");
+
+      return `<section class="module-block" id="mod-${escapeHtml(mod.id)}">
+        <div class="module-header">
+          <div>
+            <div class="module-kicker">${escapeHtml(mod.week || "")}</div>
+            <h2 class="module-title">${escapeHtml(mod.title)}</h2>
+            <p class="module-goal">${escapeHtml(mod.goal || "")}</p>
+          </div>
+          <span class="module-prog-text">${done}/${total} Done</span>
+        </div>
+        <div class="task-list">${cardsHtml}</div>
+      </section>`;
+    }).filter(Boolean);
+
+    els.modulesContainer.innerHTML = blocks.length
+      ? blocks.join("")
+      : `<div class="module-block" style="padding:18px;text-align:center;">No topics match your current filter or search query.</div>`;
+  }
+
+  function renderReelsFeed(schedule) {
+    if (!els.reelsFeed) return;
+    const filterKey = state.reelsFilter;
+    const tasks = ALL_TASKS.filter((t) => taskMatchesFilter(t, filterKey, schedule));
+
+    if (!tasks.length) {
+      els.reelsFeed.innerHTML = `<article class="reel-slide">
+        <div style="margin:auto;text-align:center;padding:20px;">
+          <h3>No Reels Here!</h3>
+          <p class="muted">Everything in this filter is done. Tap <strong>All (38)</strong> above to review all questions.</p>
+        </div>
+      </article>`;
+      return;
+    }
+
+    els.reelsFeed.innerHTML = tasks.map((task, idx) => {
+      const isDone = state.completed.has(task.id);
+      const dayInfo = schedule.taskToDay.get(task.id);
+      const seg = state.activeSegmentByTask[task.id] || "answer";
+
+      const roundBadge = task.round === "r1"
+        ? `<span class="badge b-r1">Round 1</span>`
+        : `<span class="badge b-r2">Round 2</span>`;
+      const v6Badge = (task.tags || []).includes("v6")
+        ? `<span class="badge b-v6">v6</span>`
+        : "";
+      const dayBadge = dayInfo && dayInfo.studyDayNum
+        ? `<span class="badge b-day">Day ${dayInfo.studyDayNum} · ${escapeHtml(dayInfo.shortDate)}</span>`
+        : "";
+
+      const intuitionItems = (task.intuition || [])
+        .map((line) => `<li>${line}</li>`)
+        .join("");
+
+      const codeBlock = task.code
+        ? `<div class="code-wrap">
+            <div class="code-top">
+              <span>${escapeHtml((task.codeLang || "code").toUpperCase())}</span>
+              <button type="button" class="copy-btn" data-copy-task="${escapeHtml(task.id)}">Copy</button>
+            </div>
+            <pre><code class="language-${escapeHtml(task.codeLang || "text")}">${escapeHtml(task.code)}</code></pre>
+          </div>`
+        : `<div class="spoken-box"><div class="lesson-label">Conceptual / Architecture Topic</div><div>No code snippet needed — memorize the 60s Answer &amp; Dry Run!</div></div>`;
+
+      const trapBlock = task.trap
+        ? `<div class="trap-box">
+            <div class="lesson-label">⚠️ Follow-up Trap</div>
+            <div>${escapeHtml(task.trap)}</div>
+          </div>`
+        : `<div class="spoken-box"><div>Explain concrete trade-offs clearly from your production experience.</div></div>`;
+
+      return `<article class="reel-slide ${isDone ? "completed" : ""}" data-task-id="${escapeHtml(task.id)}" data-slide-index="${idx}">
+        <div class="reel-top-meta">
+          <div class="task-badges">
+            ${roundBadge}${v6Badge}${dayBadge}
+          </div>
+          <span class="reel-counter">${idx + 1} / ${tasks.length}</span>
+        </div>
+
+        <h3 class="reel-title">${escapeHtml(task.title)}</h3>
+
+        <div class="reel-seg-tabs" role="tablist">
+          <button type="button" class="reel-seg-btn ${seg === "answer" ? "active" : ""}" data-reel-seg="answer" data-task-id="${escapeHtml(task.id)}">Answer</button>
+          <button type="button" class="reel-seg-btn ${seg === "dryrun" ? "active" : ""}" data-reel-seg="dryrun" data-task-id="${escapeHtml(task.id)}">Dry Run</button>
+          <button type="button" class="reel-seg-btn ${seg === "code" ? "active" : ""}" data-reel-seg="code" data-task-id="${escapeHtml(task.id)}">Code</button>
+          <button type="button" class="reel-seg-btn ${seg === "trap" ? "active" : ""}" data-reel-seg="trap" data-task-id="${escapeHtml(task.id)}">Trap</button>
+        </div>
+
+        <div class="reel-stage">
+          <div class="reel-panel ${seg === "answer" ? "active" : ""}" data-panel-seg="answer">
+            <div class="spoken-box">
+              <div class="lesson-label">🎙️ 60-Second Spoken Answer</div>
+              <div>${escapeHtml(task.spoken)}</div>
+            </div>
+          </div>
+          <div class="reel-panel ${seg === "dryrun" ? "active" : ""}" data-panel-seg="dryrun">
+            <div class="intuition-box">
+              <div class="lesson-label">🧠 Step-by-Step Intuition</div>
+              <ul>${intuitionItems}</ul>
+            </div>
+          </div>
+          <div class="reel-panel ${seg === "code" ? "active" : ""}" data-panel-seg="code">
+            ${codeBlock}
+          </div>
+          <div class="reel-panel ${seg === "trap" ? "active" : ""}" data-panel-seg="trap">
+            ${trapBlock}
+          </div>
+        </div>
+
+        <div class="reel-rail">
+          <button type="button" class="rail-btn ${isDone ? "done" : ""}" data-check-task="${escapeHtml(task.id)}" aria-label="Mark done">${isDone ? "✓" : "○"}</button>
+          <span class="rail-label">${isDone ? "Done" : "Mark"}</span>
+
+          <button type="button" class="rail-btn" data-rail-copy="${escapeHtml(task.id)}" aria-label="Copy content">📋</button>
+          <span class="rail-label">Copy</span>
+
+          <button type="button" class="rail-btn" data-reel-step="-1" data-from-idx="${idx}" aria-label="Previous question">▲</button>
+          <span class="rail-label">Prev</span>
+
+          <button type="button" class="rail-btn" data-reel-step="1" data-from-idx="${idx}" aria-label="Next question">▼</button>
+          <span class="rail-label">Next</span>
+        </div>
+
+        <div class="reel-bottom-hint">
+          <span>Swipe ↑↓ Next Question</span>
+          <span>Swipe ←→ Menu</span>
+        </div>
+      </article>`;
+    }).join("");
+  }
+
+  function renderCalendarView(schedule) {
+    if (els.calStatsHost) {
+      els.calStatsHost.innerHTML = `
+        <div class="cal-stat green"><div class="num">${schedule.greenDays.length}</div><div class="lbl">Green Days</div></div>
+        <div class="cal-stat red"><div class="num">${schedule.missedDays.length}</div><div class="lbl">Missed Days (Red)</div></div>
+        <div class="cal-stat yellow"><div class="num">${schedule.yellowDays.length}</div><div class="lbl">Leave / Partial</div></div>
+        <div class="cal-stat blue"><div class="num">${schedule.incompletePastDays.length}</div><div class="lbl">Delay Days</div></div>
+      `;
+    }
+
+    if (!state.selectedDate || !schedule.dayByDate.has(state.selectedDate)) {
+      state.selectedDate = schedule.todayEntry
+        ? schedule.todayEntry.dateStr
+        : (schedule.days[0] ? schedule.days[0].dateStr : START_DATE);
+    }
+
+    if (els.calendarGrid) {
+      els.calendarGrid.innerHTML = schedule.days.map((day) => {
+        const cls = ["cal-day"];
+        if (day.status === "green") cls.push("st-green");
+        else if (day.status === "yellow") cls.push("st-yellow");
+        else if (day.status === "red") cls.push("st-red");
+        if (day.isToday) cls.push("st-today");
+        if (day.dateStr === state.selectedDate) cls.push("selected");
+
+        const topText = day.isLeave ? "Leave" : `Day ${day.studyDayNum}`;
+        const dotBadge = day.isToday ? "<span>●</span>" : "";
+
+        return `<button type="button" class="${cls.join(" ")}" data-cal-date="${escapeHtml(day.dateStr)}">
+          <div class="cal-day-top"><span>${escapeHtml(topText)}</span>${dotBadge}</div>
+          <div class="cal-day-date">${escapeHtml(day.shortDate)}</div>
+          <div class="cal-day-status">${escapeHtml(day.statusLabel)}</div>
+        </button>`;
+      }).join("");
+    }
+
+    if (els.selectedDayPanel) {
+      const sel = schedule.dayByDate.get(state.selectedDate);
+      if (!sel) {
+        els.selectedDayPanel.innerHTML = `<p class="muted">Select a day from the calendar above.</p>`;
+        return;
+      }
+
+      const leaveBtnLabel = sel.isLeave
+        ? "Remove Leave (Pull Back Schedule)"
+        : "Mark Leave Day (+1 Shift Future)";
+
+      const tasksHtml = sel.isLeave
+        ? `<div class="trap-box" style="margin-top:12px;">🟡 <strong>${escapeHtml(sel.fullDate)}</strong> is marked as Leave Day. All subsequent study days shifted forward by 1 day without penalty.</div>`
+        : `<div class="task-list" style="padding:12px 0 0;">${sel.tasks.map((t) => buildTaskCardHtml(t, schedule)).join("")}</div>`;
+
+      const studyDayReelsBtn = !sel.isLeave && sel.tasks.length
+        ? `<button type="button" class="btn sm primary" id="studySelectedReelsBtn">📱 Study Day ${sel.studyDayNum} in Reels</button>`
+        : "";
+
+      els.selectedDayPanel.innerHTML = `
+        <div class="today-header-top">
+          <div>
+            <span class="kicker">${sel.isLeave ? "Leave Day" : "Study Day " + sel.studyDayNum}</span>
+            <h3 style="margin:2px 0;">${escapeHtml(sel.fullDate)}</h3>
+            <p class="muted">Status: <strong>${escapeHtml(sel.statusLabel)}</strong></p>
+          </div>
+          <div class="today-cta-row">
+            ${studyDayReelsBtn}
+            <button type="button" class="btn sm" data-toggle-leave="${escapeHtml(sel.dateStr)}">${leaveBtnLabel}</button>
+          </div>
+        </div>
+        ${tasksHtml}
+      `;
+
+      const studyBtn = $("#studySelectedReelsBtn");
+      if (studyBtn && sel.tasks[0]) {
+        studyBtn.addEventListener("click", () => openReelsAtTask(sel.tasks[0].id));
+      }
+    }
+  }
+
+  function renderStoriesView() {
+    if (!els.storiesContainer) return;
+    if (!STORIES.length) {
+      els.storiesContainer.innerHTML = `<div class="story-card"><p class="muted">No v6 stories found.</p></div>`;
+      return;
+    }
+
+    els.storiesContainer.innerHTML = STORIES.map((st) => {
+      const pts = (st.points || []).map((pt) => `<li>${escapeHtml(pt)}</li>`).join("");
+      return `<article class="story-card">
+        <h3>${escapeHtml(st.title || "")}</h3>
+        <div class="story-meta">${escapeHtml(st.meta || "")}</div>
+        <ul>${pts}</ul>
+      </article>`;
+    }).join("");
+  }
+
+  function buildMockPool() {
+    const cat = els.mockCategory ? els.mockCategory.value : "all";
+    const pool = ALL_TASKS.filter((t) => {
+      if (cat === "pending") return !state.completed.has(t.id);
+      if (cat === "v6") return (t.tags || []).includes("v6");
+      if (cat === "r1") return t.round === "r1";
+      if (cat === "r2") return t.round === "r2";
+      if (cat === "python") return (t.tags || []).includes("python");
+      return true;
+    });
+    state.mockPool = pool.length ? pool : ALL_TASKS;
+    if (state.mockIdx >= state.mockPool.length) state.mockIdx = 0;
+  }
+
+  function renderMockView(schedule) {
+    if (!els.mockCardHost) return;
+    buildMockPool();
+    const task = state.mockPool[state.mockIdx];
+    if (!task) {
+      els.mockCardHost.innerHTML = `<div class="mock-card"><p class="muted">No flashcards available for this filter.</p></div>`;
+      return;
+    }
+
+    const dayInfo = schedule.taskToDay.get(task.id);
+    const isDone = state.completed.has(task.id);
+
+    const codeSection = task.code
+      ? `<div class="code-wrap">
+          <div class="code-top">
+            <span>${escapeHtml((task.codeLang || "code").toUpperCase())}</span>
+            <button type="button" class="copy-btn" data-copy-task="${escapeHtml(task.id)}">Copy Code</button>
+          </div>
+          <pre><code class="language-${escapeHtml(task.codeLang || "text")}">${escapeHtml(task.code)}</code></pre>
+        </div>`
+      : "";
+
+    els.mockCardHost.innerHTML = `
+      <article class="mock-card">
+        <div class="task-badges" style="justify-content:space-between;margin-bottom:8px;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <span class="badge ${task.round === "r1" ? "b-r1" : "b-r2"}">${task.round === "r1" ? "Round 1" : "Round 2"}</span>
+            ${dayInfo && dayInfo.studyDayNum ? `<span class="badge b-day">Day ${dayInfo.studyDayNum} · ${escapeHtml(dayInfo.shortDate)}</span>` : ""}
+          </div>
+          <span class="muted">Card ${state.mockIdx + 1} / ${state.mockPool.length}</span>
+        </div>
+        <h3 style="margin:0 0 4px;">${escapeHtml(task.title)}</h3>
+        <p class="muted" style="margin-bottom:10px;">${escapeHtml(task.moduleTitle)}</p>
+
+        ${!state.mockFlipped ? `<div class="intuition-box"><p style="margin:0;">Say your 60-second answer out loud first, then tap <strong>Reveal Answer</strong> below.</p></div>` : ""}
+
+        <div class="mock-answer ${state.mockFlipped ? "visible" : ""}">
+          <div class="spoken-box">
+            <div class="lesson-label">🎙️ 60-Second Spoken Answer</div>
+            <div>${escapeHtml(task.spoken)}</div>
+          </div>
+          ${codeSection}
+          ${task.trap ? `<div class="trap-box"><div class="lesson-label">⚠️ Follow-up Trap</div><div>${escapeHtml(task.trap)}</div></div>` : ""}
+        </div>
+
+        <div class="mock-footer">
+          <button type="button" class="btn primary" id="flipMockBtn">
+            ${state.mockFlipped ? "Hide Answer" : "Reveal Answer"}
+          </button>
+          <button type="button" class="btn" data-check-task="${escapeHtml(task.id)}">
+            ${isDone ? "✓ Marked Done" : "✓ Mark Done"}
+          </button>
+        </div>
+      </article>
     `;
 
-    $("#revealMockBtn").addEventListener("click", () => {
-      $("#mockAnswer").classList.toggle("visible");
-      $("#revealMockBtn").textContent = $("#mockAnswer").classList.contains("visible")
-        ? "Hide Answer"
-        : "Reveal Answer & Code";
-    });
-    $("#markMockDoneBtn").addEventListener("click", () => {
-      completed.add(chosen.id);
-      saveSet();
-      renderModules();
-      $("#markMockDoneBtn").textContent = "Mastered ✓";
-    });
-    $$("#mockCardHost [data-copy]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const codeText = btn.closest(".code-wrap").querySelector("code").textContent;
-        try {
-          await navigator.clipboard.writeText(codeText);
-          btn.textContent = "Copied ✓";
-          setTimeout(() => (btn.textContent = "Copy Code"), 1500);
-        } catch (_) {}
+    const flipBtn = $("#flipMockBtn");
+    if (flipBtn) {
+      flipBtn.addEventListener("click", () => {
+        state.mockFlipped = !state.mockFlipped;
+        renderMockView(buildSchedule());
       });
+    }
+  }
+
+  function applyTheme() {
+    document.body.classList.toggle("dark", state.theme === "dark");
+    if (els.themeToggle) {
+      els.themeToggle.textContent = state.theme === "dark" ? "☀️ Light" : "🌙 Dark";
+    }
+  }
+
+  function applyActiveView() {
+    VIEW_ORDER.forEach((v) => {
+      const panel = $(`#view-${v}`);
+      if (panel) panel.classList.toggle("active", state.view === v);
+    });
+    $$("#topNavTabs .nav-tab").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === state.view);
+    });
+    $$("#igBottomNav .ig-tab").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === state.view);
     });
   }
 
-  function initTheme() {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved === "dark") document.body.classList.add("dark");
-    const updateLabel = () => {
-      $("#themeToggle").textContent = document.body.classList.contains("dark") ? "☀ Light" : "🌙 Dark";
+  function renderAll() {
+    const schedule = buildSchedule();
+    applyTheme();
+    applyActiveView();
+    renderTopBarAndMeta(schedule);
+    renderTodayView(schedule);
+    renderClassicRoadmap(schedule);
+    renderReelsFeed(schedule);
+    renderCalendarView(schedule);
+    renderStoriesView();
+    renderMockView(schedule);
+  }
+
+  // ---------------------------------------------------------
+  // Actions & Navigation
+  // ---------------------------------------------------------
+  function switchView(viewName) {
+    if (!VIEW_ORDER.includes(viewName)) return;
+    state.view = viewName;
+    saveState();
+    applyActiveView();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function openReelsFiltered(rfilter) {
+    state.reelsModeOverride = true;
+    state.reelsFilter = rfilter || "all";
+    $$("#reelsFilterStrip .story-chip").forEach((c) => {
+      c.classList.toggle("active", c.dataset.rfilter === state.reelsFilter);
+    });
+    switchView("roadmap");
+    renderAll();
+    if (els.reelsFeed) els.reelsFeed.scrollTop = 0;
+  }
+
+  function openReelsAtTask(taskId) {
+    state.reelsModeOverride = true;
+    state.reelsFilter = "all";
+    $$("#reelsFilterStrip .story-chip").forEach((c) => {
+      c.classList.toggle("active", c.dataset.rfilter === "all");
+    });
+    switchView("roadmap");
+    renderAll();
+    const slide = els.reelsFeed
+      ? els.reelsFeed.querySelector(`.reel-slide[data-task-id="${CSS.escape(taskId)}"]`)
+      : null;
+    if (slide) {
+      slide.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  function toggleTaskDone(taskId) {
+    if (!taskId) return;
+    if (state.completed.has(taskId)) state.completed.delete(taskId);
+    else state.completed.add(taskId);
+    saveState();
+    renderAll();
+  }
+
+  function toggleLeaveDate(dateStr) {
+    if (!dateStr) return;
+    if (state.leaveDays.has(dateStr)) state.leaveDays.delete(dateStr);
+    else state.leaveDays.add(dateStr);
+    saveState();
+    renderAll();
+  }
+
+  function exportProgressJson() {
+    const payload = JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        startDate: START_DATE,
+        completed: Array.from(state.completed),
+        leaveDays: Array.from(state.leaveDays)
+      },
+      null,
+      2
+    );
+    const blob = new Blob([payload], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `de_prep_backup_${todayLocalStr()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function handleImportFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const obj = JSON.parse(String(reader.result || "{}"));
+        if (Array.isArray(obj.completed)) state.completed = new Set(obj.completed);
+        if (Array.isArray(obj.leaveDays)) state.leaveDays = new Set(obj.leaveDays);
+        saveState();
+        renderAll();
+      } catch (_) {
+        window.alert("Invalid backup JSON file.");
+      }
     };
-    updateLabel();
-    $("#themeToggle").addEventListener("click", () => {
-      document.body.classList.toggle("dark");
-      localStorage.setItem(THEME_KEY, document.body.classList.contains("dark") ? "dark" : "light");
-      updateLabel();
+    reader.readAsText(file);
+  }
+
+  // ---------------------------------------------------------
+  // Event Wiring
+  // ---------------------------------------------------------
+  document.addEventListener("click", (e) => {
+    const target = e.target;
+
+    const navBtn = target.closest("[data-view]");
+    if (navBtn) {
+      switchView(navBtn.dataset.view);
+      return;
+    }
+
+    const checkEl = target.closest("[data-check-task]");
+    if (checkEl) {
+      e.stopPropagation();
+      toggleTaskDone(checkEl.dataset.checkTask);
+      return;
+    }
+
+    const toggleEl = target.closest("[data-toggle-task]");
+    if (toggleEl) {
+      const id = toggleEl.dataset.toggleTask;
+      if (state.openTasks.has(id)) state.openTasks.delete(id);
+      else state.openTasks.add(id);
+      const card = toggleEl.closest(".task-card");
+      if (card) {
+        card.classList.toggle("open", state.openTasks.has(id));
+        const arrow = card.querySelector(".toggle-arrow");
+        if (arrow) arrow.textContent = state.openTasks.has(id) ? "Hide ▲" : "Study ▼";
+      }
+      return;
+    }
+
+    const copyBtn = target.closest("[data-copy-task]");
+    if (copyBtn) {
+      e.stopPropagation();
+      const task = TASK_MAP.get(copyBtn.dataset.copyTask);
+      if (task && task.code) copyText(task.code, copyBtn);
+      return;
+    }
+
+    const railCopy = target.closest("[data-rail-copy]");
+    if (railCopy) {
+      const task = TASK_MAP.get(railCopy.dataset.railCopy);
+      if (!task) return;
+      const seg = state.activeSegmentByTask[task.id] || "answer";
+      const text = seg === "code" && task.code ? task.code : task.spoken;
+      copyText(text, railCopy);
+      return;
+    }
+
+    const segBtn = target.closest("[data-reel-seg]");
+    if (segBtn) {
+      const id = segBtn.dataset.taskId;
+      const seg = segBtn.dataset.reelSeg;
+      state.activeSegmentByTask[id] = seg;
+      const slide = segBtn.closest(".reel-slide");
+      if (slide) {
+        slide.querySelectorAll(".reel-seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.reelSeg === seg);
+        });
+        slide.querySelectorAll(".reel-panel").forEach((p) => {
+          p.classList.toggle("active", p.dataset.panelSeg === seg);
+        });
+      }
+      return;
+    }
+
+    const stepBtn = target.closest("[data-reel-step]");
+    if (stepBtn && els.reelsFeed) {
+      const fromIdx = Number(stepBtn.dataset.fromIdx || 0);
+      const delta = Number(stepBtn.dataset.reelStep || 0);
+      const slides = Array.from(els.reelsFeed.querySelectorAll(".reel-slide"));
+      const nextIdx = Math.max(0, Math.min(slides.length - 1, fromIdx + delta));
+      if (slides[nextIdx]) slides[nextIdx].scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+
+    const openReelBtn = target.closest("[data-open-reel]");
+    if (openReelBtn) {
+      openReelsAtTask(openReelBtn.dataset.openReel);
+      return;
+    }
+
+    const jumpMod = target.closest("[data-jump-mod]");
+    if (jumpMod) {
+      const sec = $(`#mod-${CSS.escape(jumpMod.dataset.jumpMod)}`);
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+
+    const calBtn = target.closest("[data-cal-date]");
+    if (calBtn) {
+      state.selectedDate = calBtn.dataset.calDate;
+      saveState();
+      renderCalendarView(buildSchedule());
+      return;
+    }
+
+    const leaveBtn = target.closest("[data-toggle-leave]");
+    if (leaveBtn) {
+      toggleLeaveDate(leaveBtn.dataset.toggleLeave);
+      return;
+    }
+  });
+
+  if (els.delayAlertBtn) {
+    els.delayAlertBtn.addEventListener("click", () => switchView("calendar"));
+  }
+
+  if (els.reelsToggleBtn) {
+    els.reelsToggleBtn.addEventListener("click", () => {
+      const next = !isReelsActive();
+      state.reelsModeOverride = next;
+      saveState();
+      switchView("roadmap");
+      renderAll();
     });
   }
 
-  function initControls() {
-    $$(".nav-tab").forEach((tab) => {
-      tab.addEventListener("click", () => {
-        $$(".nav-tab").forEach((t) => t.classList.remove("active"));
-        $$(".view").forEach((v) => v.classList.remove("active"));
-        tab.classList.add("active");
-        $("#view-" + tab.dataset.view).classList.add("active");
-        if (tab.dataset.view === "mock" && !currentMockTask) pickMockCard();
-      });
+  if (els.themeToggle) {
+    els.themeToggle.addEventListener("click", () => {
+      state.theme = state.theme === "dark" ? "light" : "dark";
+      saveState();
+      applyTheme();
     });
+  }
 
-    $$("#filterPills .pill").forEach((pill) => {
-      pill.addEventListener("click", () => {
-        $$("#filterPills .pill").forEach((p) => p.classList.remove("active"));
-        pill.classList.add("active");
-        activeFilter = pill.dataset.filter;
-        renderModules();
-      });
+  if (els.startTodayReelsBtn) {
+    els.startTodayReelsBtn.addEventListener("click", () => openReelsFiltered("today"));
+  }
+
+  if (els.takeLeaveTodayBtn) {
+    els.takeLeaveTodayBtn.addEventListener("click", () => toggleLeaveDate(todayLocalStr()));
+  }
+
+  if (els.clearLeavesBtn) {
+    els.clearLeavesBtn.addEventListener("click", () => {
+      state.leaveDays.clear();
+      saveState();
+      renderAll();
     });
+  }
 
-    $("#searchInput").addEventListener("input", (e) => {
-      searchQuery = e.target.value;
-      renderModules();
-    });
-
-    $("#expandAllBtn").addEventListener("click", () => {
-      $$(".task-card").forEach((c) => {
-        c.classList.add("open");
-        const arrow = c.querySelector(".toggle-arrow");
-        if (arrow) arrow.textContent = "Hide ▲";
-      });
-    });
-
-    $("#collapseAllBtn").addEventListener("click", () => {
-      $$(".task-card").forEach((c) => {
-        c.classList.remove("open");
-        const arrow = c.querySelector(".toggle-arrow");
-        if (arrow) arrow.textContent = "Study ▼";
-      });
-    });
-
-    $("#resetProgressBtn").addEventListener("click", () => {
-      if (confirm("Reset all checked sub-tasks back to 0%?")) {
-        completed.clear();
-        saveSet();
-        renderModules();
+  if (els.resetProgressBtn) {
+    els.resetProgressBtn.addEventListener("click", () => {
+      if (window.confirm("Reset all completed tasks and leave days?")) {
+        state.completed.clear();
+        state.leaveDays.clear();
+        saveState();
+        renderAll();
       }
     });
-
-    $("#exportBtn").addEventListener("click", () => {
-      const payload = { exportedAt: new Date().toISOString(), completed: [...completed] };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "de-prep-progress.json";
-      a.click();
-    });
-
-    $("#importInput").addEventListener("change", (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const data = JSON.parse(reader.result);
-          if (Array.isArray(data.completed)) {
-            completed = new Set(data.completed);
-            saveSet();
-            renderModules();
-            alert(`Restored ${completed.size} completed sub-tasks!`);
-          }
-        } catch (_) {
-          alert("Invalid backup JSON file.");
-        }
-      };
-      reader.readAsText(file);
-    });
-
-    $("#nextCardBtn").addEventListener("click", pickMockCard);
-    $("#mockCategory").addEventListener("change", pickMockCard);
   }
 
-  initTheme();
-  initControls();
-  renderModules();
-  renderStories();
+  if (els.exportBtn) els.exportBtn.addEventListener("click", exportProgressJson);
+  if (els.exportBtnMobile) els.exportBtnMobile.addEventListener("click", exportProgressJson);
+  if (els.importInput) {
+    els.importInput.addEventListener("change", (e) => {
+      handleImportFile(e.target.files[0]);
+      e.target.value = "";
+    });
+  }
+  if (els.importInputMobile) {
+    els.importInputMobile.addEventListener("change", (e) => {
+      handleImportFile(e.target.files[0]);
+      e.target.value = "";
+    });
+  }
+
+  if (els.searchInput) {
+    els.searchInput.addEventListener("input", (e) => {
+      state.search = e.target.value || "";
+      renderClassicRoadmap(buildSchedule());
+    });
+  }
+
+  if (els.filterPills) {
+    els.filterPills.addEventListener("click", (e) => {
+      const pill = e.target.closest(".pill[data-filter]");
+      if (!pill) return;
+      state.classicFilter = pill.dataset.filter;
+      $$("#filterPills .pill").forEach((p) => p.classList.toggle("active", p === pill));
+      renderClassicRoadmap(buildSchedule());
+    });
+  }
+
+  if (els.reelsFilterStrip) {
+    els.reelsFilterStrip.addEventListener("click", (e) => {
+      const chip = e.target.closest(".story-chip[data-rfilter]");
+      if (!chip) return;
+      state.reelsFilter = chip.dataset.rfilter;
+      $$("#reelsFilterStrip .story-chip").forEach((c) => c.classList.toggle("active", c === chip));
+      renderReelsFeed(buildSchedule());
+      if (els.reelsFeed) els.reelsFeed.scrollTop = 0;
+    });
+  }
+
+  if (els.expandAllBtn) {
+    els.expandAllBtn.addEventListener("click", () => {
+      ALL_TASKS.forEach((t) => state.openTasks.add(t.id));
+      renderClassicRoadmap(buildSchedule());
+    });
+  }
+
+  if (els.collapseAllBtn) {
+    els.collapseAllBtn.addEventListener("click", () => {
+      state.openTasks.clear();
+      renderClassicRoadmap(buildSchedule());
+    });
+  }
+
+  if (els.mockCategory) {
+    els.mockCategory.addEventListener("change", () => {
+      state.mockIdx = 0;
+      state.mockFlipped = false;
+      renderMockView(buildSchedule());
+    });
+  }
+
+  if (els.nextCardBtn) {
+    els.nextCardBtn.addEventListener("click", () => {
+      buildMockPool();
+      if (state.mockPool.length > 1) {
+        state.mockIdx = Math.floor(Math.random() * state.mockPool.length);
+      }
+      state.mockFlipped = false;
+      renderMockView(buildSchedule());
+    });
+  }
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      renderTopBarAndMeta(buildSchedule());
+    }, 150);
+  });
+
+  // ---------------------------------------------------------
+  // Touch Swipe Left / Right Across Menus (IG UX)
+  // ---------------------------------------------------------
+  if (els.mainViewport) {
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchBlocked = false;
+
+    els.mainViewport.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) {
+        touchBlocked = true;
+        return;
+      }
+      const target = e.target;
+      touchBlocked = Boolean(
+        target.closest("pre, .code-wrap, .reels-top-stories, .reel-seg-tabs, input, select, textarea")
+      );
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+
+    els.mainViewport.addEventListener("touchend", (e) => {
+      if (touchBlocked || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+
+      if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.65) {
+        const curIdx = VIEW_ORDER.indexOf(state.view);
+        if (dx < 0 && curIdx < VIEW_ORDER.length - 1) switchView(VIEW_ORDER[curIdx + 1]);
+        else if (dx > 0 && curIdx > 0) switchView(VIEW_ORDER[curIdx - 1]);
+      }
+    }, { passive: true });
+  }
+
+  // Keyboard Up/Down inside Reels mode
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest("input, textarea, select")) return;
+    if (state.view === "roadmap" && isReelsActive() && els.reelsFeed) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const slides = Array.from(els.reelsFeed.querySelectorAll(".reel-slide"));
+        if (!slides.length) return;
+        const scrollTop = els.reelsFeed.scrollTop;
+        let cur = 0;
+        let minDiff = Infinity;
+        slides.forEach((s, idx) => {
+          const diff = Math.abs(s.offsetTop - scrollTop);
+          if (diff < minDiff) {
+            minDiff = diff;
+            cur = idx;
+          }
+        });
+        const next = e.key === "ArrowDown"
+          ? Math.min(slides.length - 1, cur + 1)
+          : Math.max(0, cur - 1);
+        if (slides[next]) {
+          e.preventDefault();
+          slides[next].scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+    }
+  });
+
+  renderAll();
 })();
