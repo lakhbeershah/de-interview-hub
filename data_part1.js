@@ -1,13 +1,13 @@
-// Part 1: Priority-Sorted Question-Wise Data Engineer Interview Hub (v6 + Sumit Mittal Style + Service-Based DE)
-// Topics 1-3: Spark & PySpark (22 Qs), Python Core & Coding (13 Qs), SQL & Redshift (14 Qs) = 49 Qs
-// Tiers: p1 = Must-Know (90% Guaranteed), p2 = Core (Expected Round 1-2), p3 = Bonus (Edge Cases)
+// Part 1: Priority-Sorted 9-Topic Question-Wise Data Engineer Interview Hub (Q1-Q64)
+// Topics 1-4: Spark & PySpark (24 Qs), Databricks & Unity Catalog (8 Qs), Python Core & Coding (15 Qs), SQL & Redshift (17 Qs) = 64 Qs
+// Tiers: p1 = Must-Know (90% Guaranteed), p2 = Core (Expected Round 1-2), p3 = Bonus
 
 window.PREP_MODULES_PART1 = [
   {
     id: "spark",
-    week: "Topic 1 · 22 Questions",
+    week: "Topic 1 · 24 Questions (Q1–Q24)",
     title: "Spark, PySpark Architecture, Tuning & Live Coding",
-    goal: "Related concepts grouped together (Architecture -> Plans/Lazy -> Execution/Joins -> Skew/OOM -> Delta/Databricks -> Live PySpark Coding).",
+    goal: "Grouped cleanly: Architecture & Plans -> Execution, Joins & Partitioning -> Skew, OOM & UDFs -> Live PySpark Coding.",
     tasks: [
       {
         id: "1.1",
@@ -26,7 +26,7 @@ window.PREP_MODULES_PART1 = [
         code: `Code (DataFrame / SQL)
   -> Unresolved Logical Plan -> Catalog Validation -> Resolved Logical Plan
   -> Catalyst Optimizer (Predicate Pushdown + Column Pruning)
-  -> Physical Plan (Winner via Cost Model) -> DAG -> Stages -> Tasks on Executors`,
+  -> Physical Plan (Cost Model Winner) -> DAG -> Stages -> Tasks on Executors`,
         trap: "Interviewer asks: Does Catalyst check column spelling before running cluster jobs? Yes—AnalysisException fails at Catalog validation before Executors do work!"
       },
       {
@@ -57,8 +57,7 @@ df.write.mode("overwrite").parquet("s3://reporting/ny_claims/") # Action runs pl
         title: "Q3. What is the unique feature of SparkSession compared to older SparkContext or HiveContext?",
         spoken: "In Spark 1.x we had to manually initialize separate contexts—SparkContext for core RDDs, SQLContext for DataFrames, and HiveContext for Hive tables. Starting in Spark 2.0, SparkSession serves as a single unified umbrella entry point wrapping SparkContext, SQLContext, and HiveContext under one object. With one spark session we can read Parquet, run SQL, manage cluster configs, and still access the underlying SparkContext whenever needed via spark.sparkContext.",
         intuition: [
-          "<strong>Keyword to dictate:</strong> &ldquo;Unified umbrella entry point introduced in Spark 2.0.&rdquo;",
-          "<strong>Wraps:</strong> <code>SparkContext</code> + <code>SQLContext</code> + <code>HiveContext</code>."
+          "<strong>Keyword to dictate:</strong> &ldquo;Unified umbrella entry point introduced in Spark 2.0.&rdquo;"
         ],
         codeLang: "python",
         code: `spark = SparkSession.builder.appName("PharmaETL").enableHiveSupport().getOrCreate()
@@ -75,8 +74,7 @@ sc = spark.sparkContext`,
         title: "Q4. Explain Jobs, Stages & Tasks — For 2 Wide Transforms, 1 Action & 2 GB data, how many Jobs, Stages & Tasks?",
         spoken: "In Spark execution, 1 Action creates 1 Job. Each Wide Transformation like groupBy or join requires a network shuffle and creates a Stage boundary, so N wide transformations yield N + 1 Stages. Finally, inside each stage, Spark launches 1 parallel Task per data partition. Since Spark's default split size is 128 MB, 2 GB (2048 MB) divided by 128 MB equals 16 partitions. So for 1 Action, 2 Wide Transformations, and 2 GB of data: Spark creates 1 Job, 3 Stages, and 16 parallel Tasks per stage (48 task executions total).",
         intuition: [
-          "<strong>Golden Formula:</strong> Actions = Jobs (<strong>1</strong>) | Wide + 1 = Stages (2+1=<strong>3</strong>) | 2048 MB / 128 MB = <strong>16 partitions = 16 tasks per stage</strong>.",
-          "Always clarify: <em>16 tasks per stage</em> (not 16 tasks across the entire job)."
+          "<strong>Golden Formula:</strong> Actions = Jobs (<strong>1</strong>) | Wide + 1 = Stages (2+1=<strong>3</strong>) | 2048 MB / 128 MB = <strong>16 partitions = 16 tasks per stage</strong>."
         ],
         codeLang: "text",
         code: `1 Action             -> 1 Job
@@ -93,8 +91,7 @@ sc = spark.sparkContext`,
         title: "Q5. What is the difference between Narrow and Wide Transformations? Give examples.",
         spoken: "In a Narrow Transformation, each input partition feeds only one output partition locally on the same executor—there is zero network shuffle and the partition count stays unchanged; examples are filter, select, map, and withColumn. In a Wide Transformation, computing the output requires combining keys from multiple partitions across worker nodes, triggering an expensive disk and network shuffle and starting a new Stage; examples are groupBy, join, distinct, orderBy, and repartition.",
         intuition: [
-          "<strong>Narrow (Same Stage, 0 Shuffle):</strong> <code>filter</code>, <code>select</code>, <code>withColumn</code>, <code>coalesce</code>.",
-          "<strong>Wide (New Stage, Full Shuffle):</strong> <code>groupBy</code>, <code>join</code>, <code>repartition</code>, <code>orderBy</code>."
+          "<strong>Narrow (0 Shuffle):</strong> <code>filter</code>, <code>select</code>, <code>withColumn</code>, <code>coalesce</code>. <strong>Wide (Shuffle):</strong> <code>groupBy</code>, <code>join</code>, <code>repartition</code>, <code>orderBy</code>."
         ],
         codeLang: "",
         code: "",
@@ -127,8 +124,7 @@ df_joined = big_fact_df.join(broadcast(small_dim_df), "doctor_id", "left")`,
         title: "Q7. What is the difference between repartition() and coalesce()? Can we reduce partitions using repartition?",
         spoken: "repartition() performs a full network shuffle using hash or round-robin distribution, so it can scale partitions up or down and produces evenly balanced partitions. coalesce() is meant only for reducing partitions—it avoids a full shuffle by merging existing partitions locally on the same executor. Technically yes, we CAN decrease partitions with repartition(), and we should do so only if partitions are severely skewed and need uniform rebalancing; otherwise, for shrinking tiny files right before writing S3 Parquet, coalesce() is far faster and cheaper.",
         intuition: [
-          "<strong>Increase or fix skew:</strong> <code>repartition(n)</code> (full shuffle, balanced).",
-          "<strong>Decrease before writing S3 files:</strong> <code>coalesce(n)</code> (no shuffle, fast local merge)."
+          "<strong>Increase / balance skew:</strong> <code>repartition(n)</code>. <strong>Shrink before S3 write:</strong> <code>coalesce(n)</code>."
         ],
         codeLang: "python",
         code: `df.coalesce(4).write.mode("overwrite").parquet("s3://refined/sales/") # Cheap shrink
@@ -145,8 +141,7 @@ df_even = df.repartition(16, "region_id")                             # Uniform 
         title: "Q8. What is the difference between Partitioning and Bucketing in S3 / Spark storage?",
         spoken: "Partitioning physically splits files into nested folders on S3 or HDFS based on column values—for example year=2026/month=12. When our query filters WHERE month = 12, Spark and Athena perform Partition Pruning and skip scanning unrelated folders. However, partitioning on high-cardinality columns like doctor_id creates millions of tiny slow folders. That is where Bucketing helps: Bucketing logically splits rows into a fixed number of bucket files using a hash of the join key inside folders, allowing repeated joins and aggregations on that key to avoid shuffling.",
         intuition: [
-          "<strong>Partitioning:</strong> Physical S3 folders (use low-cardinality date/region columns).",
-          "<strong>Bucketing:</strong> Fixed hash buckets inside storage (use high-cardinality join keys like <code>doctor_id</code>)."
+          "<strong>Partitioning:</strong> Physical S3 folders (low-cardinality dates/regions). <strong>Bucketing:</strong> Fixed hash buckets (high-cardinality join keys)."
         ],
         codeLang: "python",
         code: `df.write.partitionBy("call_date").parquet("s3://refined/calls/")
@@ -162,14 +157,12 @@ df.write.bucketBy(32, "doctor_id").sortBy("doctor_id").saveAsTable("doctors_buck
         title: "Q9. How do you size Executors & CPU cores for 1000 GB data? What if I assign 13 cores to 10 partitions?",
         spoken: "First, assigning 13 CPU cores to a 10-partition job wastes 3 cores completely—since 1 core runs 1 partition task at a time, at most 10 cores stay busy and 3 sit idle; for non-urgent jobs even 5 cores finishes cleanly in 2 waves. Second, to size a 1000 GB job from scratch: at 128 MB per partition we have around 8,000 partitions. Instead of 1-core thin executors or massive 50-core fat executors, best practice is 5 CPU cores per executor for peak HDFS/S3 I/O throughput while avoiding large JVM GC pauses, reserving 1 core per worker node for OS overhead, and sizing executor RAM around 3–4x partition data size plus overhead.",
         intuition: [
-          "<strong>13 cores vs 10 partitions:</strong> <strong>3 cores sit completely idle</strong> (1 task = 1 partition max per slot).",
-          "<strong>5-Core Sweet Spot:</strong> Avoids Fat Executor GC freezes and Thin Executor zero-shared-cache overhead."
+          "<strong>13 cores vs 10 partitions:</strong> <strong>3 cores sit idle</strong>. <strong>5 cores/executor</strong> is the industry sweet spot."
         ],
         codeLang: "text",
         code: `1000 GB / 128 MB = ~8,000 partitions
-Assume 10 nodes x (16 cores, 64 GB RAM):
-- Reserve 1 core/node for OS -> 15 usable cores/node -> 3 executors x 5 cores/node
-- Total ~29 executors (minus Driver) x 5 cores = 145 parallel slots`,
+10 nodes x (16 cores, 64 GB RAM) -> reserve 1 OS core/node = 15 usable cores
+3 executors/node x 5 cores = ~29 executors (minus Driver) x 5 cores = 145 parallel slots`,
         trap: "Why do >5 cores per executor degrade performance? Concurrent HDFS/S3 disk threads contend and oversized JVM heaps hit long GC pauses."
       },
       {
@@ -190,89 +183,85 @@ df = spark.read.schema(schema).option("mode", "PERMISSIVE").csv("s3://raw/rx/")`
       },
       {
         id: "1.11",
-        round: "r1",
-        tier: "p1",
+        round: "r2",
+        tier: "p2",
         tags: ["v6"],
         mins: "5 min",
-        title: "Q11. Why did you migrate Product Metrics workflows from AWS Step Functions to Databricks Workflows? (And how do you debug failures?)",
-        spoken: "When upstream Product Metrics tables moved onto Databricks, pulling large datasets back into AWS Step Functions created API limits, brittle orchestration glue, and split logging. Migrating those pipelines natively into Databricks Workflows solved everything: compute and orchestration stayed together, retries and alerts were unified, and debugging got twice as fast. Whenever a Databricks job fails in production, I check the failed Workflow run task, read the Driver stack trace or our custom CloudWatch/DBFS structured logger path, and inspect the Spark UI Stages and Executors tabs to check whether it's an upstream missing column, S3 IAM issue, skew, or OOM.",
+        title: "Q11. How do you optimize a slow PySpark job and handle Data Skewness (e.g., job stuck at 99%)?",
+        spoken: "When a Spark job finishes 199 of 200 tasks in seconds and stalls at 99%, one skewed key—such as NULL or a massive hospital ID—is overloading a single partition. My step-by-step fix is filtering out NULLs before joins, enabling Spark 3 Adaptive Query Execution (AQE) with skewJoin enabled, or applying Key Salting—appending a random salt 0..N to the big table's key and exploding 0..N on the small dimension so the hot key spreads across workers. Alongside skew fixes, I use Broadcast Joins, column pruning, Parquet format, avoid slow row-by-row Python UDFs, and tune shuffle partitions cleanly.",
         intuition: [
-          "<strong>v6 Resume Story:</strong> Moved Step Functions &rarr; Databricks Workflows to eliminate external API pull bottlenecks and centralize logs.",
-          "<strong>Debug order:</strong> Failed Workflow task &rarr; Driver logs &rarr; Spark UI Stages (Skew/OOM)."
+          "<strong>5 Optimization Levers:</strong> Broadcast small dims + Filter early + <strong>AQE Skew Join / Salting</strong> + Built-in SQL functions (no Python UDF) + Tune shuffle partitions."
         ],
-        codeLang: "",
-        code: "",
-        trap: "Keep notebooks modular—split imports/configs, extract helpers, and log input/output row counts at every boundary."
+        codeLang: "python",
+        code: `spark.conf.set("spark.sql.adaptive.enabled", "true")
+spark.conf.set("spark.sql.adaptive.skewJoin.enabled", "true")
+
+big_salted = big_df.withColumn("s_key", concat(col("key"), lit("_"), floor(rand() * 10)))`,
+        trap: "Why check Spark UI Stages -> Summary Metrics? Skew shows when Max Task Duration is 50x longer than Median Task Duration!"
       },
       {
         id: "1.12",
         round: "r2",
         tier: "p2",
         tags: ["v6"],
-        mins: "5 min",
-        title: "Q12. How do you optimize a slow PySpark job and handle Data Skewness (e.g., job stuck at 99%)?",
-        spoken: "When a Spark job finishes 199 of 200 tasks in seconds and stalls at 99%, one skewed key—such as NULL or a massive hospital ID—is overloading a single partition. My step-by-step fix is filtering out NULLs before joins, enabling Spark 3 Adaptive Query Execution (AQE) with skewJoin enabled, or applying Key Salting—appending a random salt 0..N to the big table's key and exploding 0..N on the small dimension so the hot key spreads across workers. Alongside skew fixes, I use Broadcast Joins, column pruning, Parquet format, avoid slow row-by-row Python UDFs, and tune shuffle partitions cleanly.",
-        intuition: [
-          "<strong>5 Optimization Levers:</strong> (1) Broadcast small tables, (2) Filter early + explicit columns, (3) <strong>AQE Skew Join / Salting</strong>, (4) Replace Python UDFs with Spark SQL built-ins, (5) Tune <code>spark.sql.shuffle.partitions</code>."
-        ],
-        codeLang: "python",
-        code: `spark.conf.set("spark.sql.adaptive.enabled", "true")
-spark.conf.set("spark.sql.adaptive.skewJoin.enabled", "true")
-
-# Salting formula for extreme skew:
-big_salted = big_df.withColumn("s_key", concat(col("key"), lit("_"), floor(rand() * 10)))`,
-        trap: "Why are regular Python UDFs slow? Spark must serialize every row out of JVM into Python worker memory and Catalyst treats UDFs as opaque black boxes!"
-      },
-      {
-        id: "1.13",
-        round: "r2",
-        tier: "p2",
-        tags: ["v6"],
         diagram: "oom_diagram",
         mins: "4 min",
-        title: "Q13. What is the difference between Driver OOM and Executor OOM, and how do you fix each?",
+        title: "Q12. What is the difference between Driver OOM and Executor OOM, and how do you fix each?",
         spoken: "Driver OOM crashes the coordinator node and happens when huge data returns to the Driver—most commonly calling collect() or toPandas() on an unaggregated table, forcing a broadcast join on a multi-GB dataset, or massive query trees. We fix it by removing collect() (use take(20) or direct S3 writes), lowering/controlling broadcast sizes, or raising spark.driver.memory. Executor OOM crashes worker nodes due to skewed partitions, exploding arrays without filtering, over-caching huge DataFrames in RAM, or too little memoryOverhead. We fix it with repartition(), MEMORY_AND_DISK persistence, AQE skew handling, and raising spark.executor.memoryOverhead.",
         intuition: [
-          "<strong>Driver OOM:</strong> <code>collect()</code>, <code>toPandas()</code>, giant Broadcast.",
-          "<strong>Executor OOM:</strong> Skewed partition, <code>explode()</code> blowup, heavy RAM caching."
+          "<strong>Driver OOM:</strong> <code>collect()</code>, <code>toPandas()</code>, giant Broadcast. <strong>Executor OOM:</strong> Skewed partition, <code>explode()</code> blowup, heavy RAM cache."
         ],
         codeLang: "",
         code: "",
-        trap: "Does df.show(20) cause Driver OOM? Only if a single column row string itself is hundreds of MB; normally take(20)/show() pulls just 20 rows."
+        trap: "Does df.show(20) cause Driver OOM? Normally no—show(20) only pulls 20 rows onto Driver."
+      },
+      {
+        id: "1.13",
+        round: "r1",
+        tier: "p2",
+        tags: [],
+        mins: "4 min",
+        title: "Q13. What is the difference between cache(), persist(), and checkpoint(), and when does caching hurt?",
+        spoken: "cache() is shorthand for persist(StorageLevel.MEMORY_AND_DISK) on DataFrames (MEMORY_ONLY on RDDs) so Spark keeps an intermediate DataFrame reused across multiple Actions instead of recomputing from S3. persist() lets us choose explicit storage tiers like MEMORY_AND_DISK_SER or DISK_ONLY. Unlike cache/persist which keep the full DAG lineage, checkpoint() materializes data cleanly to HDFS/S3 and cuts the lineage graph—essential for deep iterative or streaming DAGs so Driver memory doesn't blow up. Caching HURTS performance when a DataFrame is used only once, doesn't fit in RAM causing GC thrashing, or blocks partition pruning.",
+        intuition: [
+          "Always call <code>unpersist()</code> once finished, and <strong>never cache</strong> a DataFrame read by just 1 Action!"
+        ],
+        codeLang: "python",
+        code: `from pyspark import StorageLevel
+reused_df = base_df.filter("active = 1").persist(StorageLevel.MEMORY_AND_DISK)
+reused_df.unpersist()`,
+        trap: "Is cache() lazy or eager? Lazy—data caches only when the first Action executes!"
       },
       {
         id: "1.14",
         round: "r1",
         tier: "p2",
-        tags: [],
+        tags: ["v6"],
         mins: "4 min",
-        title: "Q14. What is the difference between cache(), persist(), and checkpoint(), and when does caching hurt?",
-        spoken: "cache() is simply shorthand for persist(StorageLevel.MEMORY_AND_DISK) on DataFrames (or MEMORY_ONLY on RDDs) so Spark keeps an intermediate DataFrame in memory when reused across multiple Actions instead of recomputing from S3. persist() lets us choose explicit storage tiers like MEMORY_AND_DISK_SER or DISK_ONLY. Unlike cache/persist which keep the full DAG lineage, checkpoint() materializes the DataFrame cleanly to HDFS/S3 and cuts the lineage graph—essential for very deep iterative or streaming DAGs so Driver memory doesn't blow up. Caching HURTS performance when a DataFrame is used only once, doesn't fit in RAM causing heavy GC/spill, or hides partition pruning.",
+        title: "Q14. Explain Spark 3 Adaptive Query Execution (AQE) — what 3 runtime optimizations does it perform?",
+        spoken: "Before Spark 3, query plans stayed fixed at compile time based on static metadata. With AQE enabled in Spark 3 and Databricks, Spark dynamically re-optimizes the Physical Plan between Shuffle stages using real runtime sizes and row statistics. AQE automatically handles three bottlenecks: coalescing tiny post-shuffle partitions into right-sized chunks, converting a Sort-Merge Join into a Broadcast Hash Join mid-flight if filters shrink one side under threshold, and automatically splitting skewed join partitions.",
         intuition: [
-          "<strong>Remember:</strong> Always call <code>unpersist()</code> once done so executors reclaim RAM!",
-          "<strong>Never cache</strong> a DataFrame read by just 1 Action!"
+          "<strong>3 AQE Powers:</strong> Coalesce shuffle partitions + Sort-Merge &rarr; Broadcast switch + Dynamic Skew split."
         ],
         codeLang: "python",
-        code: `from pyspark import StorageLevel
-reused_df = base_df.filter("active = 1").persist(StorageLevel.MEMORY_AND_DISK)
-# ... use in 2+ actions ...
-reused_df.unpersist()`,
-        trap: "Is cache() lazy or eager? Lazy! It marks the DataFrame to be cached only when the first Action executes."
+        code: `spark.conf.set("spark.sql.adaptive.enabled", "true")`,
+        trap: "Does AQE optimize queries with zero shuffles (narrow only)? No—AQE optimizes at Shuffle Exchange stage boundaries!"
       },
       {
         id: "1.15",
         round: "r1",
         tier: "p2",
-        tags: ["v6"],
+        tags: [],
         mins: "4 min",
-        title: "Q15. Explain Spark 3 Adaptive Query Execution (AQE) — what 3 runtime optimizations does it perform?",
-        spoken: "Before Spark 3, query optimization happened strictly statically at compile time based on stale or missing table stats. With AQE enabled in Spark 3 and Databricks, Spark dynamically re-optimizes the Physical Plan between Stages using real runtime shuffle statistics. AQE automatically handles three major bottlenecks: dynamically coalescing tiny post-shuffle partitions into balanced sizes, switching a Sort-Merge Join into a faster Broadcast Hash Join mid-flight if filters shrink one side under the threshold, and dynamically splitting skewed partitions during joins.",
+        title: "Q15. What DataFrame write modes exist, and why should you avoid calling withColumn() in a loop?",
+        spoken: "The four standard Spark write modes are overwrite, append, ignore, and errorIfExists—and in production we pair overwrite with partitionOverwriteMode='dynamic' so reruns replace only the affected date folders. Separately, withColumn() adds or transforms columns like bonus = salary * 0.10. However, calling withColumn() inside a Python loop 30+ times nests 30 separate Project nodes in the Catalyst plan, slowing Driver planning drastically; instead collect expressions into one single select() call.",
         intuition: [
-          "<strong>3 AQE Powers:</strong> (1) Coalesce shuffle partitions, (2) Convert Sort-Merge &rarr; Broadcast dynamically, (3) Auto-split Skewed Join partitions."
+          "Set <code>partitionOverwriteMode = dynamic</code> so overwrite never wipes unrelated S3 date partitions!"
         ],
         codeLang: "python",
-        code: `spark.conf.set("spark.sql.adaptive.enabled", "true")`,
-        trap: "Does AQE optimize queries with zero shuffles (narrow only)? No—AQE triggers at Shuffle Exchange stage boundaries!"
+        code: `spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
+df.write.mode("overwrite").partitionBy("call_date").parquet("s3://refined/calls/")`,
+        trap: "Without dynamic mode, mode('overwrite') deletes the ENTIRE target table directory!"
       },
       {
         id: "1.16",
@@ -280,59 +269,53 @@ reused_df.unpersist()`,
         tier: "p2",
         tags: [],
         mins: "4 min",
-        title: "Q16. What DataFrame write modes exist, and why should you avoid calling withColumn() in a loop?",
-        spoken: "The four standard Spark write modes are overwrite, append, ignore, and errorIfExists—and in production we pair overwrite with partitionOverwriteMode='dynamic' so reruns replace only the affected dates. Separately, withColumn() adds or updates columns, such as computing bonus = salary * 0.10. However, calling withColumn() inside a loop 30+ times nests 30 separate Project nodes in the Catalyst plan, slowing Driver planning down drastically; instead, build a list of Column expressions and pass them inside one single select() call.",
+        title: "Q16. Why are standard Python UDFs slow in PySpark, and how does pandas_udf fix it?",
+        spoken: "Standard Python UDFs force Spark executors to serialize every single row out of the JVM via Pickle into a separate Python worker process, execute row-by-row, and serialize back—preventing Catalyst and Tungsten optimizations and choking throughput. Instead, we always prefer built-in pyspark.sql.functions which run natively inside the JVM. Whenever custom Python logic like SciPy/Pandas math is truly unavoidable, we use a vectorized @pandas_udf powered by Apache Arrow, which passes columnar Arrow batches cleanly in zero-copy chunks rather than row-by-row serialization.",
         intuition: [
-          "<strong>Safe dynamic partition overwrite:</strong> Set <code>spark.sql.sources.partitionOverwriteMode = dynamic</code> so overwrite won't wipe unrelated months!"
+          "<strong>Priority Order:</strong> Spark Built-in SQL functions (fastest) &rarr; <code>@pandas_udf</code> Arrow Vectorized Batch &rarr; Avoid scalar Python UDFs!"
         ],
         codeLang: "python",
-        code: `spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
-df.write.mode("overwrite").partitionBy("call_date").parquet("s3://refined/calls/")`,
-        trap: "Without partitionOverwriteMode='dynamic', mode('overwrite') deletes the ENTIRE parent S3 table directory!"
+        code: `import pandas as pd
+from pyspark.sql.functions import pandas_udf
+
+@pandas_udf("double")
+def add_bonus(s: pd.Series) -> pd.Series:
+    return s * 1.10`,
+        trap: "Can Catalyst see inside a pandas_udf for predicate pushdown? No—built-in Spark functions are always best when available."
       },
       {
         id: "1.17",
         round: "r1",
         tier: "p2",
-        tags: ["v6"],
-        mins: "4 min",
-        title: "Q17. What is Delta Lake in Databricks, how does it provide ACID transactions, and what is Time Travel / OPTIMIZE?",
-        spoken: "Plain Parquet on S3 lacks ACID transactions—if a job crashes halfway through overwriting a folder, downstream users see partial or corrupt data. Delta Lake solves this by adding a JSON transaction log (_delta_log) on top of Parquet files in S3. Every commit atomically writes metadata to _delta_log using optimistic concurrency control, guaranteeing ACID isolation, schema enforcement, safe MERGE INTO upserts, and Time Travel queries using VERSION AS OF to audit or roll back bad loads. We also run OPTIMIZE with ZORDER BY to compact small Parquet files and colocate frequently filtered keys.",
+        tags: [],
+        mins: "3 min",
+        title: "Q17. Explain Spark Shared Variables: Broadcast Variables vs Accumulators.",
+        spoken: "Broadcast Variables distribute a read-only copy of a small lookup dataset (like country codes or pricing dict) efficiently once per executor instead of re-sending it with every individual task closure, saving network overhead. Accumulators are write-only shared counters (from executors back to Driver) used strictly for telemetry—such as counting malformed corrupt records or bad rows skipped across worker nodes during an ETL job, readable only on the Driver.",
         intuition: [
-          "<strong>Secret Sauce:</strong> Parquet files + <code>_delta_log/</code> JSON commit log = full ACID on S3 data lakes!",
-          "<strong>Databricks commands to name:</strong> <code>MERGE INTO</code>, <code>OPTIMIZE ... ZORDER BY</code> (or Liquid Clustering), <code>VACUUM</code>, <code>VERSION AS OF</code>."
+          "<strong>Broadcast:</strong> Read-only Driver &rarr; Executors. <strong>Accumulator:</strong> Executors &rarr; Driver write-only counter."
         ],
-        codeLang: "sql",
-        code: `-- Rollback/Inspect yesterday's snapshot + compact small files:
-SELECT * FROM pharma_gold.claims VERSION AS OF 12;
-OPTIMIZE pharma_gold.claims ZORDER BY (doctor_id);`,
-        trap: "Watch out: Running VACUUM RETAIN 0 HOURS removes old files needed for Time Travel!"
+        codeLang: "python",
+        code: `bad_rows = spark.sparkContext.accumulator(0)
+# Inside task: bad_rows.add(1)  |  On Driver: print(bad_rows.value)`,
+        trap: "Accumulator gotcha inside Transformations: Because Spark lazily retries failed tasks or recomputes uncached RDDs, accumulator updates inside transformations can double-count—use Actions or DataFrame metrics for exact auditing!"
       },
       {
         id: "1.18",
-        round: "r2",
+        round: "r1",
         tier: "p2",
         tags: ["v6"],
-        mins: "6 min",
-        title: "Q18. PySpark Coding: Read nested JSON/arrays, flatten with explode_outer(), and deduplicate using Window functions.",
-        spoken: "When Round 2 interviewers give nested API JSON with arrays like orders -> items, first I select nested fields using dot notation and unpack array items cleanly with explode_outer()—because plain explode() silently drops rows whose array is empty or null! Next, to deduplicate records keeping only the newest event per key, I define a Window partitioned by id and ordered by updated_at DESC, assign row_number(), and filter rn == 1 before dropping the helper column.",
+        mins: "4 min",
+        title: "Q18. Spark Structured Streaming Basics: How do Watermarking and trigger(availableNow=True) work?",
+        spoken: "Structured Streaming treats an append stream (like S3 Auto Loader files or Kafka topics) as an unbounded table using micro-batches with exact checkpoint offset tracking in S3. Because real events sometimes arrive late due to network delays, Watermarking (.withWatermark('event_time', '10 minutes')) tells Spark how long to hold stateful aggregation windows before dropping stale state and finalizing outputs. And in cost-sensitive AWS batch/near-real-time pipelines, trigger(availableNow=True) processes all pending files incrementally across multiple controlled micro-batches and then shuts down compute cleanly instead of idling 24/7.",
         intuition: [
-          "<strong><code>explode</code> vs <code>explode_outer</code>:</strong> <code>explode_outer</code> preserves parent rows when the array column is NULL or <code>[]</code> (like LEFT JOIN!)."
+          "<code>availableNow=True</code> is the secret weapon for batch cost savings with streaming reliability!"
         ],
         codeLang: "python",
-        code: `from pyspark.sql import Window
-from pyspark.sql.functions import col, explode_outer, row_number
-
-flat_df = (raw_df
-    .withColumn("item", explode_outer("items"))
-    .select("order_id", "updated_at", col("item.sku").alias("sku")))
-
-w = Window.partitionBy("order_id", "sku").orderBy(col("updated_at").desc())
-dedup_df = (flat_df
-    .withColumn("rn", row_number().over(w))
-    .filter("rn = 1")
-    .drop("rn"))`,
-        trap: "Always remember .drop('rn') after deduplicating so you don't pollute your final target schema!"
+        code: `(stream_df.withWatermark("event_time", "10 minutes")
+          .groupBy(window("event_time", "5 minutes"), "doctor_id").count()
+          .writeStream.trigger(availableNow=True)
+          .option("checkpointLocation", "s3://chk/stream/").start("s3://refined/out/"))`,
+        trap: "What happens without a checkpointLocation in Structured Streaming? Spark fails on restart and loses exactly-once state recovery!"
       },
       {
         id: "1.19",
@@ -340,53 +323,59 @@ dedup_df = (flat_df
         tier: "p2",
         tags: ["v6"],
         mins: "5 min",
-        title: "Q19. PySpark Coding: Left Anti Join (find missing/new rows), safe ambiguous join & Delta MERGE upsert.",
-        spoken: "To find rows in staging that do not exist yet in target—or reject/audit missing keys—I use a Left Anti Join, which returns left-side rows with no match on the right without pulling any right-side columns. Whenever joining two DataFrames sharing common non-key columns like updated_at, I pass join key strings directly like df1.join(df2, 'id', 'left') so Spark keeps only one id column and prevents Ambiguous Column Reference errors. And for idempotent Delta upserts, I run DeltaTable MERGE INTO matching primary keys.",
+        title: "Q19. PySpark Coding: Read raw CSVs with Explicit Schema & Quarantine Corrupt Records cleanly.",
+        spoken: "In production ETL we never want a few corrupted CSV rows to fail an entire 3 GB batch OR pass silently as NULL garbage. So I define an explicit StructType containing a special _corrupt_record StringType field, read in PERMISSIVE mode with columnNameOfCorruptRecord='_corrupt_record', cache cleanly, split where _corrupt_record IS NULL for Refined Parquet output, and route _corrupt_record IS NOT NULL rows straight to an S3 Quarantine path for alerting and replay.",
         intuition: [
-          "<strong>Left Anti Join = SQL <code>NOT EXISTS</code> / <code>WHERE right.id IS NULL</code></strong> cleanly in PySpark!",
-          "Joining on list string <code>['id']</code> merges the join column into 1 clean column automatically."
+          "<strong>3 Modes:</strong> <code>PERMISSIVE</code> (quarantine with <code>_corrupt_record</code>), <code>DROPMALFORMED</code> (silent drop), <code>FAILFAST</code> (crash job)."
         ],
         codeLang: "python",
-        code: `new_records = stg_df.join(target_df, on="rx_id", how="left_anti")
-
-# Delta Lake Idempotent MERGE
-from delta.tables import DeltaTable
-tgt = DeltaTable.forPath(spark, "s3://refined/delta/claims")
-(tgt.alias("t").merge(stg_df.alias("s"), "t.rx_id = s.rx_id")
-   .whenMatchedUpdateAll()
-   .whenNotMatchedInsertAll()
-   .execute())`,
-        trap: "What is Left Semi Join? Opposite of Anti Join—keeps only left columns where a match EXISTS on the right (like SQL IN / EXISTS)!"
+        code: `schema = StructType([
+    StructField("rx_id", StringType(), False),
+    StructField("amount", DoubleType(), True),
+    StructField("_corrupt_record", StringType(), True),
+])
+raw = spark.read.schema(schema).option("mode", "PERMISSIVE").option("columnNameOfCorruptRecord", "_corrupt_record").csv("s3://raw/rx/").cache()
+clean_df = raw.filter("_corrupt_record IS NULL").drop("_corrupt_record")
+bad_df   = raw.filter("_corrupt_record IS NOT NULL")
+clean_df.write.mode("overwrite").parquet("s3://refined/rx/")
+bad_df.write.mode("append").parquet("s3://quarantine/rx/")
+raw.unpersist()`,
+        trap: "Why cache `raw` before splitting `clean_df` and `bad_df`? Without cache(), Spark reads and parses the raw CSV twice!"
       },
       {
         id: "1.20",
-        round: "r1",
-        tier: "p3",
-        tags: [],
-        mins: "3 min",
-        title: "Q20. Why don't we use Hadoop MapReduce anymore? What drawbacks did Spark solve?",
-        spoken: "MapReduce wrote intermediate mapper outputs to HDFS disk at every step, causing slow disk I/O bottlenecks across multi-stage pipelines. Spark uses distributed in-memory DAG execution, running 10 to 100 times faster, and replaces complex verbose Java mapper/reducer boilerplate with unified SQL and DataFrame APIs in Python, Scala, and SQL.",
+        round: "r2",
+        tier: "p2",
+        tags: ["v6"],
+        mins: "5 min",
+        title: "Q20. PySpark Coding: Flatten Nested JSON Arrays (explode_outer) & Deduplicate via Window.",
+        spoken: "When Round 2 interviewers give nested API JSON with arrays like orders -> items, first I extract nested fields and unpack arrays with explode_outer()—because plain explode() silently drops rows whose array is NULL or empty! Next, to keep only the latest record per primary key, I create a Window partitioned by id ordered by updated_at DESC, assign row_number(), filter rn = 1, and drop the helper column.",
         intuition: [
-          "<strong>Core difference:</strong> MapReduce = Disk I/O after every step + Java-heavy; Spark = In-Memory DAG + Python/SQL DataFrames."
+          "<code>explode_outer</code> preserves parent rows when arrays are null/empty (just like SQL LEFT JOIN)."
         ],
-        codeLang: "",
-        code: "",
-        trap: "Spark doesn't replace HDFS/S3 storage—it replaces MapReduce as the distributed compute engine."
+        codeLang: "python",
+        code: `from pyspark.sql import Window
+from pyspark.sql.functions import col, explode_outer, row_number
+
+flat_df = raw_df.withColumn("item", explode_outer("items")).select("order_id", "updated_at", col("item.sku").alias("sku"))
+w = Window.partitionBy("order_id", "sku").orderBy(col("updated_at").desc())
+dedup_df = flat_df.withColumn("rn", row_number().over(w)).filter("rn = 1").drop("rn")`,
+        trap: "Don't forget .drop('rn') after deduplicating!"
       },
       {
         id: "1.21",
-        round: "r1",
-        tier: "p3",
-        tags: [],
-        mins: "4 min",
-        title: "Q21. What is the difference between RDD and DataFrame? When would you ever use RDDs?",
-        spoken: "RDDs are Spark's low-level immutable partition collections where we specify HOW to compute transformations without schemas, skipping Catalyst and Tungsten optimizations and incurring heavy Python serialization penalties. DataFrames add named column schemas, Catalyst query optimization, and Tungsten off-heap memory, making PySpark run at native JVM/C-like speed. I only touch RDDs for raw unstructured binary/text streams with no schema; 99% of ETL runs on DataFrames.",
+        round: "r2",
+        tier: "p2",
+        tags: ["v6"],
+        mins: "5 min",
+        title: "Q21. PySpark Coding: Left Anti Join (find missing rows) & Ambiguous Column Join Safety.",
+        spoken: "To find rows present in staging that haven't loaded into target yet, I use a Left Anti Join, returning left-side rows with zero match on the right without pulling right-side columns. Whenever two DataFrames share extra columns like updated_at, passing join key names as strings or lists like df1.join(df2, ['rx_id'], 'left') avoids duplicate join keys and prevents Ambiguous Column Reference errors.",
         intuition: [
-          "<code>RDD</code> = HOW, schema-less, no Catalyst. <code>DataFrame</code> = WHAT, schema-aware, Catalyst + Tungsten."
+          "<strong>Left Anti Join = SQL <code>NOT EXISTS</code></strong> | <strong>Left Semi Join = SQL <code>EXISTS</code></strong> cleanly in PySpark!"
         ],
-        codeLang: "",
-        code: "",
-        trap: "Dataset API (compile-time typed objects) is available in Scala/Java only, not Python."
+        codeLang: "python",
+        code: `new_records = stg_df.join(target_df, on="rx_id", how="left_anti")`,
+        trap: "If you pass condition `df1.id == df2.id` instead of string `'id'`, Spark creates BOTH `id` columns—referencing `df.id` later throws AnalysisException!"
       },
       {
         id: "1.22",
@@ -394,58 +383,234 @@ tgt = DeltaTable.forPath(spark, "s3://refined/delta/claims")
         tier: "p3",
         tags: [],
         mins: "3 min",
-        title: "Q22. What is the difference between a DAG and Lineage Graph in Spark?",
-        spoken: "Lineage Graph belongs to RDD fault recovery—recording parent-to-child RDD derivation so Spark can recompute any lost partition if an executor dies. A DAG (Directed Acyclic Graph) is the job-level execution plan created by the DAG Scheduler grouping all transformations into Shuffle-separated Stages before sending tasks to Executors.",
+        title: "Q22. Why don't we use Hadoop MapReduce anymore? What drawbacks did Spark solve?",
+        spoken: "MapReduce wrote intermediate mapper results to HDFS disk at every step, causing heavy disk I/O latency across multi-stage pipelines. Spark runs in-memory DAG computation, making pipelines 10 to 100 times faster, and replaces complex Java mapper/reducer boilerplate with Python, SQL, and DataFrame APIs.",
         intuition: [
-          "<strong>Lineage Graph:</strong> Fault tolerance across RDDs. <strong>DAG:</strong> Job execution plan broken into Stages."
+          "MapReduce = slow Disk I/O + Java boilerplate; Spark = In-Memory DAG + Python/SQL DataFrames."
         ],
         codeLang: "",
         code: "",
-        trap: "Inspect DataFrame DAG plans anytime with df.explain(True)."
+        trap: "Spark replaces MapReduce compute—S3 or HDFS still remains the storage layer."
+      },
+      {
+        id: "1.23",
+        round: "r1",
+        tier: "p3",
+        tags: [],
+        mins: "3 min",
+        title: "Q23. What is the difference between RDD and DataFrame? When would you ever use RDDs?",
+        spoken: "RDDs are Spark's low-level immutable partition collections telling Spark HOW to process raw objects without schemas—missing Catalyst and Tungsten optimizations and incurring Python serialization overhead. DataFrames organize data into named schemas optimized by Catalyst and Tungsten. I only touch RDDs for completely unstructured binary streams; 99% of production ETL uses DataFrames.",
+        intuition: [
+          "<code>RDD</code> = HOW, no Catalyst. <code>DataFrame</code> = WHAT, schema-aware, Catalyst + Tungsten."
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Dataset typed API exists in Scala/Java only, not Python."
+      },
+      {
+        id: "1.24",
+        round: "r1",
+        tier: "p3",
+        tags: [],
+        mins: "3 min",
+        title: "Q24. What is the difference between DAG and Lineage Graph in Spark?",
+        spoken: "Lineage Graph belongs to RDD fault recovery—recording parent-to-child RDD derivation so Spark can recompute lost partitions if an executor fails. A DAG (Directed Acyclic Graph) is the higher-level job execution plan created by the DAG Scheduler grouping all transformations into Shuffle-separated Stages sent to Executors.",
+        intuition: [
+          "Lineage Graph = Fault tolerance; DAG = Stage-by-stage execution roadmap."
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Inspect execution plans anytime via df.explain(True)."
       }
     ]
   },
   {
-    id: "python",
-    week: "Topic 2 · 13 Questions",
-    title: "Python Core Theory & Live Round 2 Coding",
-    goal: "First nail core Python interview questions (Data Structures, Generators, Decorators, Memory), then Round 2 hands-on coding.",
+    id: "databricks",
+    week: "Topic 2 · 8 Questions (Q25–Q32)",
+    title: "Databricks, Delta Lake & Unity Catalog (v6 Cert Aligned)",
+    goal: "Directly defends your 'Databricks Certified DE Associate (2026)' certification & modern market Databricks questions!",
     tasks: [
       {
         id: "2.1",
         round: "r1",
         tier: "p1",
-        tags: ["python"],
-        mins: "4 min",
-        title: "Q23. Python Generators (yield vs return) & Iterators — Why are Generators critical in Data Engineering?",
-        spoken: "A normal function using return builds the entire result list in memory at once and hands it back, which can crash an AWS Lambda or worker when reading a 10 million-line CSV or API stream. A Generator uses the yield keyword instead: it returns a lazy iterator that pauses execution after each yielded item, retains its local state, and produces the next record strictly on demand using next() or a for loop—keeping memory usage O(1) constant space regardless of file size. In ETL scripts I use generators to stream large log files, paginate Salesforce API responses chunk-by-chunk, and save memory.",
+        tags: ["v6", "v6_grill"],
+        diagram: "unity_catalog",
+        mins: "5 min",
+        title: "Q25. Explain Databricks Unity Catalog: 3-Level Namespace, Governance, Lineage & External Locations.",
+        spoken: "Unity Catalog is Databricks' centralized fine-grained governance solution across all workspaces, replacing legacy workspace-isolated Hive Metastore. It uses a 3-level namespace—catalog.schema.table (for instance pharma_prod.gold.fact_calls)—to organize data cleanly across dev, qa, and prod. Under one unified metastore, we manage standard ANSI SQL RBAC permissions down to row and column masking levels, track automatic end-to-end table and column Data Lineage, discover assets seamlessly, and secure S3 bucket access safely through IAM-backed Storage Credentials and External Locations rather than embedding AWS keys in cluster configs.",
         intuition: [
-          "<strong>Key contrast:</strong> <code>return</code> builds full list in RAM &rarr; exits forever. <code>yield</code> produces 1 item &rarr; pauses &rarr; saves 99% RAM!",
-          "<strong>Bonus syntax:</strong> Generator expression uses parentheses <code>(x*x for x in range(10**7))</code> instead of list brackets <code>[]</code>."
+          "<strong>3-Level Namespace:</strong> <code>catalog.schema.table</code> (e.g., <code>prod.conformed.dim_doctor</code>).",
+          "<strong>Key Features:</strong> Centralized RBAC (GRANT SELECT), Automatic Lineage, Audit Logs, Storage Credentials + External Locations (no cluster AWS keys!)."
         ],
-        codeLang: "python",
-        code: `# Generator streams multi-GB logs in O(1) memory:
-def stream_errors(filepath):
-    with open(filepath) as f:
-        for line in f:
-            if "ERROR" in line:
-                yield line.strip()  # Pauses & yields 1 line at a time
-
-for err in stream_errors("etl.log"):
-    process(err)`,
-        trap: "Can you iterate over the same Python generator object twice? No! Generators exhaust once consumed—you must re-call the generator function to re-iterate."
+        codeLang: "sql",
+        code: `USE CATALOG pharma_prod;
+SELECT doctor_id, territory FROM conformed.dim_doctor;
+GRANT SELECT ON TABLE conformed.dim_doctor TO \`bi_analysts\`;`,
+        trap: "Difference between Storage Credential and External Location in Unity Catalog? Storage Credential wraps the AWS IAM Role/ARN only; External Location binds a Storage Credential to a specific S3 bucket URL path!"
       },
       {
         id: "2.2",
         round: "r1",
         tier: "p1",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q26. Managed Tables vs External (Unmanaged) Tables in Databricks — What happens on DROP TABLE?",
+        spoken: "For a Managed Table, Databricks controls BOTH metadata inside Unity Catalog/Metastore AND the physical Delta data files inside managed cloud storage—so running DROP TABLE deletes both the catalog entry AND the underlying Parquet/Delta data files (after retention). For an External Table created with an explicit LOCATION 's3://company-refined/...', Databricks manages only catalog metadata while the data files remain under our S3 lake layout—so running DROP TABLE removes ONLY the metadata pointer and keeps all underlying S3 files safe and untouched.",
+        intuition: [
+          "<strong>Classic Associate Exam &amp; Interview Trap:</strong> <code>DROP TABLE managed_tbl</code> deletes data + metadata; <code>DROP TABLE external_tbl</code> keeps S3 data intact!"
+        ],
+        codeLang: "sql",
+        code: `-- External Table (S3 data survives DROP TABLE):
+CREATE TABLE prod.gold.claims
+USING DELTA LOCATION 's3://company-refined/delta/claims/';`,
+        trap: "When should you use External Tables vs Managed? Use Managed UC tables inside clean Unity Catalog isolated storage, and External tables when external AWS Athena/Glue tools share those S3 paths!"
+      },
+      {
+        id: "2.3",
+        round: "r1",
+        tier: "p1",
+        tags: ["v6"],
+        mins: "5 min",
+        title: "Q27. Explain Delta Lake ACID Transactions (_delta_log), Time Travel & Delta MERGE INTO Upsert.",
+        spoken: "Plain Parquet on S3 has zero ACID guarantees—a mid-job crash leaves partial corrupt outputs and concurrent readers break. Delta Lake adds an atomic JSON transaction log (_delta_log) alongside Parquet data files in S3. Every insert, update, or delete writes an atomic version commit inside _delta_log via optimistic concurrency control—enabling ACID isolation, schema enforcement/evolution, Time Travel audits with VERSION AS OF, and clean idempotent SCD/upsert operations using Delta MERGE INTO without rewriting whole partitions manually.",
+        intuition: [
+          "<strong>ACID Secret:</strong> Parquet files + atomic JSON <code>_delta_log/</code> commits = full warehouse reliability on S3!",
+          "Know both SQL <code>MERGE INTO</code> and Python <code>DeltaTable.forPath(...).merge(...)</code>."
+        ],
+        codeLang: "python",
+        code: `from delta.tables import DeltaTable
+tgt = DeltaTable.forPath(spark, "s3://refined/delta/claims")
+(tgt.alias("t").merge(stg_df.alias("s"), "t.rx_id = s.rx_id")
+   .whenMatchedUpdateAll()
+   .whenNotMatchedInsertAll()
+   .execute())
+# Time Travel check: spark.read.option("versionAsOf", 5).load(...)`,
+        trap: "Why doesn't Delta allow dirty reads while a job is writing? Readers always read the last committed snapshot version inside _delta_log!"
+      },
+      {
+        id: "2.4",
+        round: "r1",
+        tier: "p1",
+        tags: ["v6", "v6_grill"],
+        mins: "5 min",
+        title: "Q28. Resume v6: Step Functions -> Databricks Workflows Migration, Secret Scopes & Production Debugging.",
+        spoken: "When upstream Product Metrics tables moved onto Databricks Lakehouse, polling large payloads back into AWS Step Functions hit API limits and split observability. Migrating workflows cleanly inside Databricks Workflows unified multi-task notebook orchestration, parameterized runs via dbutils.widgets, managed credentials securely via Databricks Secret Scopes, and centralized retries and alerts. When a Databricks job fails in production, I check the failed Workflow Task run UI for the Driver stack trace, check custom CloudWatch/DBFS logger paths, and inspect the Spark UI Stages/Executors tabs for skew, schema drift, or OOM.",
+        intuition: [
+          "Mention <code>dbutils.secrets.get()</code> (redacted as <code>[REDACTED]</code> in logs!) and <code>dbutils.widgets</code> for parameterized daily workflows."
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Why never hardcode S3/JDBC passwords in Databricks notebooks? Use Databricks Secret Scopes backed by AWS Secrets Manager or encrypted scopes!"
+      },
+      {
+        id: "2.5",
+        round: "r1",
+        tier: "p1",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q29. Databricks Auto Loader (cloudFiles) vs COPY INTO — How do you ingest millions of S3 files incrementally?",
+        spoken: "Both ingest S3 files incrementally without re-reading processed files, but they solve different scales. COPY INTO is a simple SQL command ideal for smaller batches of thousands of files—checking file logs each time it runs. Databricks Auto Loader uses Structured Streaming with cloudFiles format and scales smoothly to millions of files: in file-notification mode using S3 Event/SQS notifications (no expensive S3 list calls!) and RocksDB checkpoint state, it tracks exactly-once ingestion, infers/evolves schemas safely via cloudFiles.schemaEvolutionMode, and isolates unparseable fields inside _rescued_data.",
+        intuition: [
+          "<strong>Thousands of files + SQL convenience:</strong> <code>COPY INTO</code>. <strong>Millions of files + schema evolution + rescued data:</strong> <strong>Auto Loader (`cloudFiles`)</strong>!"
+        ],
+        codeLang: "python",
+        code: `(spark.readStream.format("cloudFiles")
+  .option("cloudFiles.format", "json")
+  .option("cloudFiles.schemaLocation", "s3://chk/schemas/rx/")
+  .load("s3://raw/rx/")
+  .writeStream.option("checkpointLocation", "s3://chk/rx/")
+  .trigger(availableNow=True).toTable("prod.bronze.rx_raw"))`,
+        trap: "Why does Auto Loader save massive S3 costs at scale? File Notification mode listens via SQS/SNS instead of issuing costly S3 LIST API scans over millions of objects!"
+      },
+      {
+        id: "2.6",
+        round: "r1",
+        tier: "p2",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q30. Liquid Clustering (CLUSTER BY) vs Partitioning vs OPTIMIZE ZORDER BY & VACUUM Retention.",
+        spoken: "Traditionally Delta tables relied on Hive-style Partitioning for low-cardinality dates plus OPTIMIZE ZORDER BY to compact small files and colocate filtered columns—which required expensive full data rewrites whenever filter columns changed. Databricks Liquid Clustering (CLUSTER BY (doctor_id, call_date)) replaces both: it incrementally adapts data layout on multi-dimensional keys without creating skewed tiny folder directories, making queries fast as filter patterns evolve. Alongside optimization, VACUUM cleans unreferenced old Parquet files after the default 7-day (168 hour) safety window—though running VACUUM prematurely destroys Time Travel history.",
+        intuition: [
+          "<strong>Evolution:</strong> Partitioning + Z-Ordering &rarr; <strong>Liquid Clustering (`CLUSTER BY`)</strong> on modern Databricks!",
+          "<strong>Default VACUUM retention:</strong> <strong>7 days (168 hours)</strong> to protect active readers &amp; Time Travel."
+        ],
+        codeLang: "sql",
+        code: `ALTER TABLE prod.gold.calls CLUSTER BY (territory_id, call_date);
+OPTIMIZE prod.gold.calls;`,
+        trap: "Why does Databricks block `VACUUM RETAIN 0 HOURS` by default? Because concurrent jobs still reading older snapshot files would crash cleanly unless retention check is explicitly overridden!"
+      },
+      {
+        id: "2.7",
+        round: "r1",
+        tier: "p2",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q31. Databricks Architecture (Control Plane vs Data Plane), Job Clusters vs All-Purpose & Photon Engine.",
+        spoken: "Databricks separates Control Plane and Data Plane cleanly for enterprise security. Control Plane runs inside Databricks' cloud hosting notebooks, Unity Catalog services, Workflows scheduler, and web UI, while the Data Plane (Spark/EC2 worker clusters AND your S3 buckets) runs strictly inside YOUR own AWS VPC—meaning raw pharma data never leaves your cloud account! For FinOps, we run scheduled production Workflows strictly on ephemeral Job Compute clusters (costing ~50%+ less per DBU than interactive All-Purpose clusters) and enable Photon—Databricks' C++ vectorized execution engine that accelerates SQL aggregations and joins massively.",
+        intuition: [
+          "<strong>Control Plane:</strong> UI, Jobs Scheduler, Notebooks (Databricks side). <strong>Data Plane:</strong> Compute EC2s + Your S3 data (stays inside YOUR AWS VPC!).",
+          "Always switch production Workflows to <strong>Job Compute</strong>, NEVER All-Purpose clusters!"
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Does Photon speed up Python UDFs? No—Photon accelerates native Spark SQL/DataFrame C++ execution cleanly, not custom Python UDF loops!"
+      },
+      {
+        id: "2.8",
+        round: "r1",
+        tier: "p3",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q32. Delta Live Tables (DLT) / Declarative Pipelines vs Standard Notebooks & PySpark Unit Testing.",
+        spoken: "Delta Live Tables (DLT / Lakeflow Declarative Pipelines) lets us declare Bronze, Silver, and Gold streaming/materialized tables with built-in EXPECT data-quality rules (warn, drop, or fail pipeline on null IDs) while Databricks handles dependency DAG ordering and cluster auto-scaling automatically—unlike manual notebook orchestration. For standard PySpark repos before deploying via CI/CD, we test transformation functions modularly in pytest by passing tiny local SparkSession fixture DataFrames and asserting exact schema and values (using chispa/assert_df_equality) so logic bugs fail locally before cloud runs.",
+        intuition: [
+          "<strong>DLT Quality Rules:</strong> <code>CONSTRAINT valid_id EXPECT (doctor_id IS NOT NULL) ON VIOLATION DROP ROW</code>!"
+        ],
+        codeLang: "python",
+        code: `def test_clean_nulls(spark):
+    inp = spark.createDataFrame([("D1", 10.0), (None, 5.0)], ["id", "amt"])
+    out = clean_fn(inp)
+    assert out.count() == 1`,
+        trap: "How do you make PySpark code easily unit-testable? Keep DataFrame transform functions pure (`df -> df`) separate from `spark.read` / `df.write` I/O calls!"
+      }
+    ]
+  },
+  {
+    id: "python",
+    week: "Topic 3 · 15 Questions (Q33–Q47)",
+    title: "Python Core Theory & Live Round 2 Coding",
+    goal: "Generators, Decorators, Memory, OOPS, API Pagination + complete Round 2 Arrays/Strings/HashMaps.",
+    tasks: [
+      {
+        id: "3.1",
+        round: "r1",
+        tier: "p1",
         tags: ["python"],
         mins: "4 min",
-        title: "Q24. Explain Python Decorators, Lambda functions, map/filter & List/Dict Comprehensions.",
-        spoken: "A Decorator is a higher-order wrapper function using @decorator syntax that adds cross-cutting behavior—such as retry backoff for API calls, execution timing logs, or authentication checks—around an existing function without changing its core source code. Inside it we wrap the target with *args and **kwargs and use @functools.wraps so function metadata stays intact. Meanwhile, Lambda creates quick inline single-expression functions commonly passed to sorted(key=lambda...) or map/filter, though for readable Python loops interviewers and PEP 8 prefer clean List and Dict comprehensions.",
+        title: "Q33. Python Generators (yield vs return) & Iterators — Why are Generators critical in Data Engineering?",
+        spoken: "A normal function using return builds the entire result list in memory at once and hands it back, which can crash an AWS Lambda or worker when reading a 10 million-line CSV or API stream. A Generator uses the yield keyword instead: it returns a lazy iterator that pauses execution after each yielded item, retains its local state, and produces the next record strictly on demand using next() or a for loop—keeping memory usage O(1) constant space regardless of file size. In ETL scripts I use generators to stream large log files, paginate Salesforce API responses chunk-by-chunk, and save memory.",
         intuition: [
-          "<strong>Real DE Decorator Use Case:</strong> Retry wrapper (`@retry(3)`) for flaky REST calls or timing ETL steps cleanly!",
-          "<strong>Always use</strong> <code>@wraps(func)</code> inside custom decorators so <code>func.__name__</code> is preserved."
+          "<code>return</code> builds full list in RAM &rarr; exits forever. <code>yield</code> produces 1 item &rarr; pauses &rarr; O(1) RAM!"
+        ],
+        codeLang: "python",
+        code: `def stream_errors(filepath):
+    with open(filepath) as f:
+        for line in f:
+            if "ERROR" in line:
+                yield line.strip()`,
+        trap: "Can you iterate over the same generator object twice? No—generators exhaust once consumed!"
+      },
+      {
+        id: "3.2",
+        round: "r1",
+        tier: "p1",
+        tags: ["python"],
+        mins: "4 min",
+        title: "Q34. Explain Python Decorators, Lambda functions, map/filter & List/Dict Comprehensions.",
+        spoken: "A Decorator is a higher-order wrapper function using @decorator syntax that adds cross-cutting behavior—such as retry backoff for API calls, execution timing logs, or auth checks—around an existing function without changing its source code. Inside it we wrap target functions using *args, **kwargs, and @functools.wraps. Lambda builds quick inline functions passed to sorted(key=lambda...) or map/filter, while PEP 8 favors readable List/Dict comprehensions.",
+        intuition: [
+          "Use <code>@wraps(fn)</code> inside custom decorators so <code>fn.__name__</code> metadata stays intact."
         ],
         codeLang: "python",
         code: `import time
@@ -456,41 +621,38 @@ def log_time(fn):
     def wrapper(*args, **kwargs):
         t0 = time.time()
         res = fn(*args, **kwargs)
-        print(f"{fn.__name__} took {time.time() - t0:.2f}s")
+        print(f"{fn.__name__}: {time.time()-t0:.2f}s")
         return res
-    return wrapper
-
-@log_time
-def run_job(): ...`,
-        trap: "Wait: Why do Python developers prefer List Comprehension [x*2 for x in arr if x>0] over map/filter with lambda? Readability and slightly faster C-loop execution!"
+    return wrapper`,
+        trap: "Why prefer List Comprehensions [x*2 for x in arr if x>0] over map/filter + lambda? Cleaner readability and faster execution."
       },
       {
-        id: "2.3",
+        id: "3.3",
         round: "r2",
         tier: "p1",
         tags: ["python"],
         mins: "4 min",
-        title: "Q25. Which Python data structure do you choose (List, Tuple, Set, Dict) and what is their lookup speed?",
-        spoken: "I pick based on mutability and O(1) lookup speed. A List is ordered and mutable, great for paths or sequences, but 'x in list' scans O(n) linearly. A Tuple is ordered and immutable, safe for fixed coordinates and valid as dictionary keys. A Set holds unique items with O(1) hash lookup for fast deduplication and membership checks. A Dict stores key-value pairs with O(1) hash lookup—essential in Round 2 coding for counting, grouping, and Two Sum instead of O(n^2) nested loops.",
+        title: "Q35. Which Python data structure do you choose (List, Tuple, Set, Dict) and what is their lookup speed?",
+        spoken: "A List is ordered and mutable, great for sequences, but 'x in list' scans O(n) linearly. A Tuple is ordered and immutable, ideal for coordinates and valid as dictionary keys. A Set holds unique items with O(1) hash lookup for fast deduplication. A Dict stores key-value pairs with O(1) hash lookup—essential in Round 2 coding for counting frequencies, grouping records, and solving Two Sum instead of O(n^2) loops.",
         intuition: [
-          "Never run <code>if x in my_list</code> inside a loop—convert to a <code>set</code> or <code>dict</code> for O(1) lookup!"
+          "Never check <code>x in list</code> inside a loop—convert to a <code>set</code> or <code>dict</code> first for O(1) speed!"
         ],
         codeLang: "python",
         code: `counts = {}
 for rx in ["TRX", "NRX", "TRX"]:
-    counts[rx] = counts.get(rx, 0) + 1  # Safe O(1) frequency count`,
-        trap: "Can a List or Dict be a dictionary key? No—only hashable immutable types (int, str, tuple of immutables)."
+    counts[rx] = counts.get(rx, 0) + 1`,
+        trap: "Can a List or Set be a dictionary key? No—only hashable immutable types (int, str, tuple of immutables)."
       },
       {
-        id: "2.4",
+        id: "3.4",
         round: "r2",
         tier: "p1",
         tags: ["python"],
         mins: "6 min",
-        title: "Q26. Python Coding: Reverse an array in-place and find the Second Largest element WITHOUT sort/max/reverse.",
-        spoken: "To reverse a list without built-ins, I place two pointers—left at index 0 and right at len(arr) - 1—swapping elements inward until left >= right in O(n) time and O(1) space. To find the Second Largest element without sort(), I initialize first and second to float('-inf'). Scanning each element: if x > first, I demote old first into second and update first = x; else if x > second and x != first, I update second = x—handling duplicates of the maximum cleanly.",
+        title: "Q36. Python Coding: Reverse an array in-place and find the Second Largest element WITHOUT sort/max/reverse.",
+        spoken: "To reverse a list without built-ins, I place two pointers—left at index 0 and right at len(arr) - 1—swapping inward until left >= right in O(n) time and O(1) space. To find the Second Largest without sort(), I initialize first and second to float('-inf'). Scanning once: if x > first, demote old first into second and update first = x; else if x > second and x != first, update second = x.",
         intuition: [
-          "<strong>Edge cases to speak out:</strong> Empty array, all duplicates <code>[20, 20, 20]</code>, negative numbers (initialize with <code>float('-inf')</code>, NOT <code>0</code>!)."
+          "Initialize with <code>float('-inf')</code> (supports negatives!) and guard against max duplicates with <code>x != first</code>."
         ],
         codeLang: "python",
         code: `def reverse_arr(arr):
@@ -508,18 +670,18 @@ def second_largest(arr):
         elif first > x > second:
             second = x
     return None if second == float("-inf") else second`,
-        trap: "If we forgot 'x != first', [20, 20, 8] would wrongly return 20 instead of 8!"
+        trap: "Without 'x != first', [20, 20, 8] would wrongly return 20!"
       },
       {
-        id: "2.5",
+        id: "3.5",
         round: "r2",
         tier: "p1",
         tags: ["python"],
         mins: "5 min",
-        title: "Q27. Python Coding: Two Sum in O(n) using HashMap & Find Missing Number in 0..N.",
-        spoken: "Rather than O(n^2) nested loops checking every pair, I walk the list once with enumerate(nums) while keeping a dictionary mapping seen value to its index. For each value x, I compute needed = target - x and check if needed exists in the dict BEFORE inserting x—returning [seen[needed], i] in O(n) time. For missing number in 0..N, subtracting sum(nums) from n*(n+1)//2 finds the missing value in O(n) time and O(1) space.",
+        title: "Q37. Python Coding: Two Sum in O(n) using HashMap & Find Missing Number in 0..N.",
+        spoken: "Rather than O(n^2) nested loops, I walk the list once with enumerate(nums) maintaining a dictionary mapping seen value to index. For each value x, I check if needed = target - x exists in the dict BEFORE inserting x—returning [seen[needed], i] in O(n) time. For Missing Number in 0..N, subtracting sum(nums) from n*(n+1)//2 gives O(n) time and O(1) space.",
         intuition: [
-          "<strong>Check BEFORE insert:</strong> Prevents using the exact same index twice when target = 6 and x = 3."
+          "Check dict BEFORE inserting x so target = 6 doesn't falsely pair index 0 (3) with itself!"
         ],
         codeLang: "python",
         code: `def two_sum(nums, target):
@@ -530,18 +692,18 @@ def second_largest(arr):
             return [seen[need], i]
         seen[x] = i
     return []`,
-        trap: "What if sorted input? Two Pointers reduces space from O(n) to O(1)!"
+        trap: "If input array is sorted, Two Pointers reduces space from O(n) to O(1)!"
       },
       {
-        id: "2.6",
+        id: "3.6",
         round: "r2",
         tier: "p1",
         tags: ["python"],
         mins: "5 min",
-        title: "Q28. Python Coding: Remove duplicates keeping original order & Move all zeroes to the end in-place.",
-        spoken: "Because set(arr) destroys ordering, I pair a seen Set for O(1) checks with an output List, appending only unseen items in O(n) time. To move zeroes to the end in-place, I keep a slow write pointer pos = 0; as a fast pointer scans right, every non-zero swaps into arr[pos] and increments pos—preserving relative non-zero order cleanly.",
+        title: "Q38. Python Coding: Remove duplicates keeping original order & Move all zeroes to the end in-place.",
+        spoken: "Because set(arr) loses ordering, I pair a seen Set for O(1) checks with an output List, appending unseen items in O(n) time. To move zeroes to the end in-place, I track slow write pointer pos = 0; as the fast pointer scans right, every non-zero swaps with arr[pos] and increments pos.",
         intuition: [
-          "<strong>Slow/Fast Two-Pointer Move Zeroes:</strong> O(n) time, O(1) extra memory!"
+          "Slow/fast pointer swap moves zeroes in O(n) time and O(1) extra space."
         ],
         codeLang: "python",
         code: `def dedup_keep_order(arr):
@@ -558,18 +720,18 @@ def move_zeroes(arr):
             arr[pos], arr[i] = arr[i], arr[pos]
             pos += 1
     return arr`,
-        trap: "Alternative one-liner in Python >=3.7 preserving order: list(dict.fromkeys(arr))—great to mention AFTER writing the explicit loop!"
+        trap: "Mention Python >=3.7 dict-key shortcut `list(dict.fromkeys(arr))` AFTER writing the clean loop!"
       },
       {
-        id: "2.7",
+        id: "3.7",
         round: "r2",
         tier: "p1",
         tags: ["python", "v6"],
         mins: "5 min",
-        title: "Q29. Python Coding: Flatten a nested Veeva / Salesforce JSON payload into a flat dict.",
-        spoken: "Nested REST responses contain dictionaries inside lists inside dictionaries. I write a clean recursive helper flatten_json(obj, prefix='', out=None): initialize out = {} inside so we avoid Python's mutable default bug, recurse down dict keys appending prefix_key, iterate list indices as prefix_0, and assign primitive leaves directly into out[prefix].",
+        title: "Q39. Python Coding: Flatten a nested Veeva / Salesforce JSON payload into a flat dict.",
+        spoken: "Nested REST payloads have dicts inside lists inside dicts. I write a clean recursive helper flatten_json(obj, prefix='', out=None), initializing out = {} inside to avoid mutable default bugs, recursing on dict keys and list indices, and saving primitive leaf values directly into out[prefix].",
         intuition: [
-          "<strong>Never write <code>out={}</code> as default arg</strong>—always set <code>out=None</code> and create <code>out = {}</code> inside!"
+          "Always use <code>out=None</code> and initialize <code>out = {}</code> inside the function body!"
         ],
         codeLang: "python",
         code: `def flatten_json(obj, prefix="", out=None):
@@ -583,104 +745,145 @@ def move_zeroes(arr):
     else:
         out[prefix] = obj
     return out`,
-        trap: "Watch out: What if a list is empty []? Handle empty lists optionally as out[prefix] = [] if downstream needs keys preserved."
+        trap: "Remember: Handle empty lists [] explicitly if downstream requires empty keys retained."
       },
       {
-        id: "2.8",
+        id: "3.8",
         round: "r1",
         tier: "p2",
         tags: ["python"],
         mins: "4 min",
-        title: "Q30. Python Theory: Explain *args & **kwargs, Shallow Copy vs Deep Copy, and 'is' vs '=='.",
-        spoken: "*args packs variable positional arguments into a Tuple inside a function, while **kwargs packs named keyword arguments into a Dictionary—essential for flexible decorators and wrappers. Shallow copy (copy.copy) duplicates only the top container so nested lists still point to the same memory reference, meaning mutating an inner list affects both copies; Deep copy (copy.deepcopy) recursively clones every nested object cleanly. Finally, '==' checks value equality whereas 'is' checks exact memory identity (id(a) == id(b)), so always use 'is None', never '== None'.",
+        title: "Q40. Python Theory: Explain *args & **kwargs, Shallow Copy vs Deep Copy, and 'is' vs '=='.",
+        spoken: "*args collects variable positional arguments as a Tuple; **kwargs collects keyword arguments as a Dict. Shallow copy duplicates only the outer reference container so nested lists still mutate together; Deep copy clones all nested structures recursively. '==' checks value equality whereas 'is' checks exact memory identity—so always write 'if x is None', never '== None'.",
         intuition: [
-          "<strong>Quick Cheat:</strong> <code>==</code> checks values; <code>is</code> checks memory pointer; <code>deepcopy()</code> clones nested dicts/lists safely."
+          "<code>==</code> = values match; <code>is</code> = same object ID in RAM."
         ],
         codeLang: "python",
         code: `import copy
 a = [[1, 2], [3, 4]]
-shallow = copy.copy(a)     # shallow[0].append(99) mutates a[0] too!
-deep = copy.deepcopy(a)    # Completely independent clone`,
-        trap: "Why does `a = 256; b = 256; a is b` return True while `1000 is 1000` can be False? Python interns small integers -5..256!"
+shallow = copy.copy(a)     # Nested inner list still shared!
+deep = copy.deepcopy(a)    # Independent clone`,
+        trap: "Small integers -5..256 are interned by CPython, so `256 is 256` can be True while `1000 is 1000` is False—never use `is` for numbers!"
       },
       {
-        id: "2.9",
+        id: "3.9",
         round: "r1",
         tier: "p2",
         tags: ["python"],
         mins: "4 min",
-        title: "Q31. Explain try/except/else/finally, Mutable Default Arguments & Python GIL.",
-        spoken: "In Python exception handling, try runs risky I/O like S3 reads, except catches specific errors (never bare except: which hides bugs!), else runs ONLY if no exception occurred, and finally ALWAYS runs to close database connections cleanly. Also avoid mutable defaults like def f(items=[]) because default lists are evaluated once at function definition and shared across every call—use None instead. Lastly, the GIL (Global Interpreter Lock) lets only one thread execute Python bytecode at a time per process, so use threading for I/O-bound API calls and multiprocessing (or Spark) for CPU-heavy work.",
+        title: "Q41. Explain try/except/else/finally, Mutable Default Arguments & Python GIL.",
+        spoken: "Inside exception blocks, try runs risky code, except handles specific errors, else runs ONLY if no exception occurred, and finally ALWAYS runs for connection cleanup. Never write default lists like def f(a=[]) because default objects evaluate once at definition time and leak across calls—use None. Lastly, CPython's GIL executes one Python bytecode thread per process, so use threading for I/O-bound REST calls and multiprocessing or Spark for CPU work.",
         intuition: [
-          "<strong>I/O bound (REST APIs, S3):</strong> Threading / asyncio helps cleanly. <strong>CPU bound:</strong> Multiprocessing or Spark bypasses the GIL."
+          "I/O-bound = Threading; CPU-bound = Multiprocessing or Spark!"
         ],
         codeLang: "python",
-        code: `try:
-    conn = connect_db()
-except ConnectionError as e:
-    log_error(e); raise
-else:
-    commit_status()   # Runs only when try succeeds
-finally:
-    close_safely(conn)# Always runs`,
-        trap: "Why does `finally` run even if `try` executed a `return`? Because Python always guarantees `finally` cleanup before returning control!"
+        code: `try: conn = connect()
+except IOError as e: log(e); raise
+else: commit()
+finally: conn.close()`,
+        trap: "Does finally run even if try executes a return statement? Yes—always!"
       },
       {
-        id: "2.10",
-        round: "r2",
+        id: "3.10",
+        round: "r1",
         tier: "p2",
         tags: ["python"],
-        mins: "5 min",
-        title: "Q32. Python Coding: Check Anagram, Palindrome & First Non-Repeating Character in a string.",
-        spoken: "For Anagram, I confirm equal length first, increment character counts in a dict for string 1, and decrement for string 2 verifying zero mismatches in O(n) time instead of O(n log n) sorting. For First Non-Repeating character, pass 1 counts character frequencies and pass 2 walks the original string returning the first char with count == 1.",
+        mins: "4 min",
+        title: "Q42. Python OOPS Basics: Class, __init__, self, Inheritance & Base Connector Pattern in ETL.",
+        spoken: "In Data Engineering pipelines, I use OOP cleanly to avoid duplicating ingestion boilerplate across sources. A class encapsulates connection state and transform methods cleanly: __init__ sets instance attributes via self pointing to that object, while a base DataExtractor class defines shared retry/logging logic that child classes like S3Extractor or VeevaAPIExtractor inherit cleanly via super().__init__() and override fetch() without copy-pasting boilerplate.",
         intuition: [
-          "2-pass frequency dict handles both Anagram &amp; First Unique Char in O(n) cleanly."
+          "Keep OOP answer practical for DE: <code>BaseExtractor</code> &rarr; S3/API child classes via Inheritance &amp; <code>super()</code>."
         ],
         codeLang: "python",
-        code: `def first_unique_char(s):
-    freq = {}
-    for ch in s:
-        freq[ch] = freq.get(ch, 0) + 1
-    for i, ch in enumerate(s):
-        if freq[ch] == 1:
-            return i, ch
-    return -1, None`,
-        trap: "Ask interviewer if spaces/case should be ignored before writing Palindrome two-pointers!"
+        code: `class BaseExtractor:
+    def __init__(self, source): self.source = source
+    def run(self): raise NotImplementedError
+
+class VeevaExtractor(BaseExtractor):
+    def run(self): return f"Fetching {self.source}"`,
+        trap: "What does `self` represent? Reference to the specific calling object instance passed automatically as first parameter!"
       },
       {
-        id: "2.11",
+        id: "3.11",
         round: "r2",
         tier: "p2",
         tags: ["python", "v6"],
         mins: "5 min",
-        title: "Q33. Python Coding: Aggregate totals by doctor_id from ETL records & Reverse words in a sentence.",
-        spoken: "For aggregating API dict lists, I accumulate per key in a dictionary safely replacing None values via row.get('calls') or 0 in O(n) time. For reversing word order in a sentence cleanly without reversing letters, sentence.split() automatically trims extra whitespace, then two pointers swap words inward and join with spaces.",
+        title: "Q43. Python Coding: Paginate REST API Records cleanly with Exponential Backoff Retries.",
+        spoken: "When extracting Salesforce or Veeva REST endpoints in Python without overwhelming rate limits, I wrap requests.get inside a retry loop checking for HTTP 429 or 5xx status codes with time.sleep(2 ** attempt) exponential backoff, and stream pages cleanly inside a while-loop advancing next_page cursor or offset—yielding records lazily so memory stays minimal.",
         intuition: [
-          "<code>row.get('calls') or 0</code> safely defends against <code>{'calls': None}</code> crashing integer addition!"
+          "Mention <code>raise_for_status()</code>, <code>timeout=10</code>, HTTP <code>429</code> backoff, and lazy <code>yield</code> pagination!"
+        ],
+        codeLang: "python",
+        code: `import time, requests
+
+def fetch_pages(base_url):
+    url = base_url
+    while url:
+        for attempt in range(3):
+            resp = requests.get(url, timeout=10)
+            if resp.status_code == 200:
+                break
+            time.sleep(2 ** attempt)
+        resp.raise_for_status()
+        data = resp.json()
+        yield from data.get("records", [])
+        url = data.get("nextPageUrl")`,
+        trap: "Always pass `timeout=10` to requests.get()—without a timeout, a hung socket can block an entire Glue or Lambda job forever!"
+      },
+      {
+        id: "3.12",
+        round: "r2",
+        tier: "p2",
+        tags: ["python"],
+        mins: "5 min",
+        title: "Q44. Python Coding: Check Anagram, Palindrome & First Non-Repeating Character in a string.",
+        spoken: "For Anagram, confirm equal lengths, count character frequencies up in one dict for s1 and down for s2 returning False immediately on deficit in O(n) time. For First Non-Repeating char, pass 1 counts frequencies and pass 2 walks the string returning the first char with count == 1.",
+        intuition: [
+          "Two O(n) passes preserve input character order cleanly."
+        ],
+        codeLang: "python",
+        code: `def first_unique_char(s):
+    freq = {}
+    for ch in s: freq[ch] = freq.get(ch, 0) + 1
+    for i, ch in enumerate(s):
+        if freq[ch] == 1: return i, ch
+    return -1, None`,
+        trap: "Clarify with interviewer whether whitespace/case matter before running palindrome checks."
+      },
+      {
+        id: "3.13",
+        round: "r2",
+        tier: "p2",
+        tags: ["python", "v6"],
+        mins: "5 min",
+        title: "Q45. Python Coding: Aggregate Totals by doctor_id from ETL Dicts & Reverse Words in a Sentence.",
+        spoken: "For aggregating dict lists, loop once using totals[k] = totals.get(k, 0) + (row.get('calls') or 0) safely guarding None values in O(n) time. To reverse word order cleanly without reversing letters, sentence.split() collapses extra spaces and slicing or two-pointers swaps word tokens cleanly.",
+        intuition: [
+          "<code>row.get('calls') or 0</code> safely handles <code>None</code> values without TypeError!"
         ],
         codeLang: "python",
         code: `def sum_calls(rows):
     totals = {}
     for r in rows:
         doc = r.get("doctor")
-        if doc:
-            totals[doc] = totals.get(doc, 0) + (r.get("calls") or 0)
+        if doc: totals[doc] = totals.get(doc, 0) + (r.get("calls") or 0)
     return totals
 
 def reverse_words(s):
     return " ".join(s.split()[::-1])`,
-        trap: "Watch difference: s.split() collapses consecutive spaces; s.split(' ') creates empty string tokens!"
+        trap: "Remember s.split() vs s.split(' ') on consecutive spaces!"
       },
       {
-        id: "2.12",
+        id: "3.14",
         round: "r2",
         tier: "p2",
         tags: ["python"],
         mins: "5 min",
-        title: "Q34. Python Coding: Detect Longest Failure Streak in logs & Merge Overlapping Time Intervals.",
-        spoken: "To find the longest consecutive FAIL streak, one pass tracks current_streak and max_streak resetting to 0 on PASS. To merge overlapping job windows like [[1,3],[2,6],[8,10]], I sort intervals by start time, start my merged list with the first interval, and compare each start against merged[-1][1]: if start <= last_end I extend max end, else append a fresh interval in O(n log n) time.",
+        title: "Q46. Python Coding: Detect Longest Failure Streak in Logs & Merge Overlapping Intervals.",
+        spoken: "For longest FAIL streak, track current_streak and max_streak resetting on PASS in O(n). For Merge Intervals [[1,3],[2,6],[8,10]], sort by start time first, then compare next_start against merged[-1][1]—extending max end if overlapping, else appending a new interval in O(n log n).",
         intuition: [
-          "<strong>Always sort by <code>start</code> first</strong> before checking overlap in Merge Intervals!"
+          "Always sort by start time first before merging overlapping windows!"
         ],
         codeLang: "python",
         code: `def merge_intervals(iv):
@@ -691,18 +894,18 @@ def reverse_words(s):
         if s <= out[-1][1]: out[-1][1] = max(out[-1][1], e)
         else: out.append([s, e])
     return out`,
-        trap: "Remember: Check <= vs < for touching intervals like [1,4],[4,5]!"
+        trap: "Check <= vs < on touching boundaries like [1,4],[4,5]."
       },
       {
-        id: "2.13",
+        id: "3.15",
         round: "r2",
         tier: "p3",
         tags: ["python"],
-        mins: "6 min",
-        title: "Q35. Python DSA Bonus: Longest Substring Without Repeating Characters (Sliding Window O(n)).",
-        spoken: "Brute force checks all substrings in O(n^2) or O(n^3). Using a Sliding Window with two pointers—left starting at 0 and right iterating through enumerate(s)—plus a dictionary storing each character's last seen index, whenever s[right] was already seen inside the active window (last_seen[ch] >= left), I jump left straight to last_seen[ch] + 1, update last_seen[ch] = right, and track max(best, right - left + 1) in strict O(n) time.",
+        mins: "5 min",
+        title: "Q47. Python DSA Bonus: Longest Substring Without Repeating Characters (Sliding Window O(n)).",
+        spoken: "Using a two-pointer Sliding Window (left, right) plus a last_seen dictionary storing each character's latest index, if ch was already seen inside the active window (last_seen[ch] >= left), advance left straight to last_seen[ch] + 1, update last_seen[ch] = right, and track max window length in O(n) time.",
         intuition: [
-          "<strong>Condition <code>last_seen[ch] >= left</code> is key:</strong> Ignore stale duplicate hits sitting BEFORE our current window's <code>left</code>!"
+          "Check <code>last_seen[ch] >= left</code> so stale matches outside our current window don't move <code>left</code> backward!"
         ],
         codeLang: "python",
         code: `def longest_unique_substr(s):
@@ -714,57 +917,75 @@ def reverse_words(s):
         last_seen[ch] = right
         best = max(best, right - left + 1)
     return best`,
-        trap: "Dry run 'abba': when right=3 ('a'), left is already 2; checking last_seen['a'] >= left prevents left from sliding backward to 1!"
+        trap: "Trace 'abba' carefully to show why `>= left` prevents left moving back from index 2 to 1!"
       }
     ]
   },
   {
     id: "sql",
-    week: "Topic 3 · 14 Questions",
+    week: "Topic 4 · 17 Questions (Q48–Q64)",
     title: "SQL, PostgreSQL & Amazon Redshift Interview Q&A",
-    goal: "Execution order, Joins/NULL traps, CTEs/Indexes, your 70% tuning story, and all live Round 2 window queries.",
+    goal: "Fundamentals & NULL traps -> Redshift RA3/70% tuning -> Live SQL Coding (Top-N, Self-Join, Dedup, MoM, Pivot, Streaks).",
     tasks: [
       {
-        id: "3.1",
+        id: "4.1",
         round: "r1",
         tier: "p1",
         tags: [],
         mins: "3 min",
-        title: "Q36. What is the logical SQL execution order, and WHERE vs HAVING vs UNION ALL?",
-        spoken: "SQL executes in the order FROM and JOIN first, then WHERE filters individual rows, GROUP BY forms groups, HAVING filters aggregated groups, SELECT (along with Window Functions) computes expressions and aliases, DISTINCT removes duplicate outputs, ORDER BY sorts, and LIMIT caps returned rows. That explains why column aliases from SELECT cannot be referenced in WHERE. Meanwhile, UNION removes duplicate rows using an expensive internal sort/distinct, whereas UNION ALL simply appends rows directly—making UNION ALL far faster whenever deduplication isn't needed.",
+        title: "Q48. What is the logical SQL execution order, and WHERE vs HAVING vs UNION ALL?",
+        spoken: "SQL evaluates FROM/JOIN first, WHERE filters individual rows, GROUP BY forms groups, HAVING filters aggregated groups, SELECT (and Window Functions) computes expressions/aliases, DISTINCT deduplicates, ORDER BY sorts, and LIMIT caps output rows—explaining why SELECT aliases fail in WHERE. UNION performs an expensive distinct sort removing duplicates, whereas UNION ALL appends cleanly without deduplication overhead and runs far faster.",
         intuition: [
-          "<strong>Mnemonic:</strong> <strong>F-J-W-G-H-S-D-O-L</strong>. Window functions run inside the <code>SELECT</code> step (AFTER <code>WHERE</code> and <code>GROUP BY</code>!)."
+          "<strong>Mnemonic:</strong> <strong>F-J-W-G-H-S-D-O-L</strong>. Filter rows in <code>WHERE</code> early before <code>GROUP BY</code>."
         ],
         codeLang: "",
         code: "",
-        trap: "Can we filter Window Functions directly inside WHERE? No! Wrap the window query inside a CTE first (or use QUALIFY in Snowflake/BigQuery/Spark SQL—not standard Postgres/Redshift!)."
+        trap: "Wrap window functions inside a CTE before filtering them in WHERE (Postgres/Redshift lack QUALIFY keyword)."
       },
       {
-        id: "3.2",
+        id: "4.2",
         round: "r1",
         tier: "p1",
         tags: [],
         mins: "4 min",
-        title: "Q37. How do NULLs behave in INNER/LEFT/FULL Joins, COUNT(*), and COALESCE? (Join Count Puzzle)",
-        spoken: "In SQL, NULL represents unknown, so NULL = NULL evaluates to UNKNOWN and never matches inside a join or '=' predicate. Given Table A=[1, 1, NULL] and Table B=[1, NULL]: INNER JOIN returns 2 rows (two 1s matching one 1); LEFT JOIN returns 3 rows (adds A's unmatched NULL); FULL OUTER JOIN returns 4 rows (keeps B's unmatched NULL too). Also remember COUNT(*) counts every row including NULLs, COUNT(col) ignores NULLs, and always guard denominators with NULLIF(qty, 0) plus COALESCE(val, 0).",
+        title: "Q49. How do NULLs behave in INNER/LEFT/FULL Joins, COUNT(*), and COALESCE? (Join Count Puzzle)",
+        spoken: "NULL means unknown, so NULL never equals NULL in a join or '=' check. For Table A=[1, 1, NULL] and B=[1, NULL]: INNER JOIN yields 2 rows; LEFT JOIN yields 3 rows; FULL OUTER JOIN yields 4 rows. Similarly, COUNT(*) counts NULL rows while COUNT(col) skips NULLs, and NULLIF(qty, 0) safely prevents divide-by-zero crashes alongside COALESCE(val, 0).",
         intuition: [
-          "<strong>Classic puzzle answer:</strong> A=[1,1,NULL], B=[1,NULL] &rarr; INNER=<strong>2</strong>, LEFT=<strong>3</strong>, FULL=<strong>4</strong>.",
-          "Don't put a right-table filter inside <code>WHERE</code> on a <code>LEFT JOIN</code>—it converts it silently into an <code>INNER JOIN</code>!"
+          "<strong>A=[1,1,NULL], B=[1,NULL]:</strong> INNER=<strong>2</strong>, LEFT=<strong>3</strong>, FULL=<strong>4</strong>."
         ],
         codeLang: "sql",
         code: `SELECT COUNT(*) AS total, COUNT(email) AS non_null,
        COALESCE(amount, 0) / NULLIF(qty, 0) AS unit_price
 FROM orders;`,
-        trap: "Why does `WHERE status != 'INACTIVE'` skip NULL status rows too? Because NULL != 'INACTIVE' is still UNKNOWN—add `OR status IS NULL`!"
+        trap: "Never filter the right-side table inside WHERE on a LEFT JOIN—it turns it silently into an INNER JOIN!"
       },
       {
-        id: "3.3",
+        id: "4.3",
+        round: "r1",
+        tier: "p1",
+        tags: [],
+        mins: "4 min",
+        title: "Q50. Critical SQL NULL Trap: Why does NOT IN fail if subquery contains NULL, vs NOT EXISTS?",
+        spoken: "This is one of the biggest production SQL traps: if you write WHERE doctor_id NOT IN (SELECT doctor_id FROM excluded_doctors) and excluded_doctors has even ONE NULL value, the entire NOT IN expression evaluates to UNKNOWN (x != NULL is UNKNOWN), causing the query to return ZERO rows silently! Using NOT EXISTS or a LEFT JOIN ... WHERE right.id IS NULL safely ignores NULLs and performs much better with indexes or hash anti-joins.",
+        intuition: [
+          "<strong>Rule:</strong> Never trust <code>NOT IN (subquery)</code> unless column is strictly <code>NOT NULL</code>—always default to <strong><code>NOT EXISTS</code></strong>!"
+        ],
+        codeLang: "sql",
+        code: `-- SAFE (immune to NULLs in excluded table):
+SELECT d.doctor_id FROM doctors d
+WHERE NOT EXISTS (
+  SELECT 1 FROM excluded e WHERE e.doctor_id = d.doctor_id
+);`,
+        trap: "Why does NOT IN fail? SQL 3-valued logic (`a != b AND a != NULL` evaluates to `UNKNOWN`, so WHERE rejects every row!)."
+      },
+      {
+        id: "4.4",
         round: "r1",
         tier: "p1",
         tags: ["v6"],
         mins: "4 min",
-        title: "Q38. What is the difference between ROW_NUMBER(), RANK(), and DENSE_RANK()?",
-        spoken: "All three rank rows inside windows defined by PARTITION BY and ORDER BY, differing strictly on ties. Given salaries [100, 100, 90]: ROW_NUMBER gives unique numbers 1, 2, 3 (best for deduplication keeping strictly 1 row per group); RANK gives ties the same number and skips gaps as 1, 1, 3; DENSE_RANK gives ties the same rank WITHOUT gaps as 1, 1, 2—making DENSE_RANK the exact choice for finding the 2nd or Nth highest salary per department.",
+        title: "Q51. What is the difference between ROW_NUMBER(), RANK(), and DENSE_RANK()?",
+        spoken: "For scores [100, 100, 90]: ROW_NUMBER assigns unique sequential numbers 1, 2, 3 (ideal for deduplication keeping strictly 1 row per group). RANK assigns ties equal rank with gaps as 1, 1, 3. DENSE_RANK assigns ties equal rank WITHOUT gaps as 1, 1, 2—making DENSE_RANK the standard choice for 2nd or Nth highest salary questions.",
         intuition: [
           "<strong>[100, 100, 90]:</strong> <code>ROW_NUMBER</code>=1,2,3 | <code>RANK</code>=1,1,3 | <code>DENSE_RANK</code>=1,1,2."
         ],
@@ -774,51 +995,65 @@ FROM orders;`,
   RANK()       OVER (PARTITION BY dept_id ORDER BY salary DESC) AS rnk,
   DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) AS drnk
 FROM employees;`,
-        trap: "Break ties cleanly in ROW_NUMBER() by adding secondary tiebreakers: ORDER BY salary DESC, updated_at DESC, emp_id DESC."
+        trap: "Break ties deterministically in ROW_NUMBER() with extra ORDER BY columns like updated_at DESC, emp_id DESC."
       },
       {
-        id: "3.4",
+        id: "4.5",
         round: "r1",
         tier: "p1",
-        tags: ["v6"],
+        tags: ["v6", "v6_grill"],
         mins: "6 min",
-        title: "Q39. Resume Deep Dive: How did you cut SQL / PL-SQL batch runtime by 70% on 100GB+ datasets?",
-        spoken: "On our 100GB+ pharma datasets spanning 20+ tables, batch stored procedures in PostgreSQL and Redshift were taking hours and threatening BI reporting SLAs. Using EXPLAIN plans, I spotted four bottlenecks: row-by-row cursor loops instead of set-based joins, non-sargable date functions like YEAR(created_at) disabling index and zone-map pruning, full table reloads instead of incremental delta merges, and unaligned join keys forcing Redshift compute slices to broadcast data across nodes. Replacing cursors with set-based staging joins, rewriting sargable date ranges, aligning Redshift DISTKEY/SORTKEY, moving to incremental loads, and scheduling ANALYZE/VACUUM cut total execution runtime by 70%.",
+        title: "Q52. Resume Deep Dive: How did you cut SQL / PL-SQL batch runtime by 70% on 100GB+ datasets?",
+        spoken: "On our 100GB+ pharma datasets spanning 20+ tables at TCS, batch stored procedures in PostgreSQL and Redshift were missing SLAs. Analyzing EXPLAIN plans revealed four bottlenecks: cursor loops instead of set-based joins, non-sargable date functions like YEAR(created_at) disabling index/zone-map pruning, full table reloads instead of incremental watermarks, and misaligned join keys causing Redshift cross-node shuffles. Refactoring loops into set-based staging joins, rewriting sargable date ranges, aligning Redshift DISTKEY/SORTKEY, moving to incremental loads, and scheduling ANALYZE/VACUUM cut total execution runtime by 70%.",
         intuition: [
-          "<strong>Anchor Numbers:</strong> <strong>100GB+ pharma datasets</strong>, <strong>20+ tables</strong>, <strong>70% faster execution</strong>.",
-          "<strong>4 Fixes:</strong> Cursor &rarr; Set-based, Non-sargable &rarr; Range predicate, Full truncate &rarr; Incremental merge, Redshift DISTKEY/SORTKEY + ANALYZE/VACUUM."
+          "<strong>Anchor Numbers:</strong> <strong>100GB+ datasets, 20+ tables, 70% faster execution</strong>."
         ],
         codeLang: "sql",
-        code: `-- Non-sargable (full scan): WHERE EXTRACT(YEAR FROM call_date) = 2026
--- Sargable (uses index/Zone Maps):
+        code: `-- Sargable date range hits Redshift SORTKEY 1MB Zone Maps:
 WHERE call_date >= '2026-01-01' AND call_date < '2027-01-01';`,
-        trap: "What does 'Sargable' mean? Search ARGument ABLE—keeping the column unwrapped on the left of '=' or '>='!"
+        trap: "Sargable = Search ARGument ABLE—keep columns unwrapped on the left side of '=' or '>='!"
       },
       {
-        id: "3.5",
+        id: "4.6",
         round: "r1",
         tier: "p1",
         tags: ["v6"],
         mins: "4 min",
-        title: "Q40. Postgres B-Tree Indexes vs Redshift DISTKEY, SORTKEY, ANALYZE & VACUUM — how do they work?",
-        spoken: "PostgreSQL is a row-oriented OLTP engine that speeds lookups using B-Tree indexes. Amazon Redshift is a columnar MPP warehouse with zero traditional indexes—instead, Redshift uses DISTKEY (KEY, ALL, or EVEN) to co-locate matching join keys onto the exact same compute node slice to eliminate network shuffling, and SORTKEY to store min-max Zone Maps per 1 MB block so range filters skip up to 90% of blocks. Because Redshift deletes leave tombstones and stale stats mislead the planner, we schedule ANALYZE to update table statistics and VACUUM to re-sort and reclaim deleted space.",
+        title: "Q53. Postgres B-Tree Indexes vs Redshift DISTKEY, SORTKEY, ANALYZE & VACUUM — how do they differ?",
+        spoken: "PostgreSQL is an OLTP row-store using B-Tree indexes. Amazon Redshift is a columnar MPP warehouse with zero B-Tree indexes—instead using DISTKEY (KEY, ALL, or EVEN) to co-locate matching join keys on the same compute slice preventing shuffles, and SORTKEY to store min-max Zone Maps per 1 MB block so queries skip up to 90% of blocks on range filters. Scheduling ANALYZE refreshes planner statistics and VACUUM re-sorts data and reclaims deleted row tombstones.",
         intuition: [
-          "<strong>3 Redshift DISTSTYLEs:</strong> <code>KEY</code> (join large tables), <code>ALL</code> (replicate tiny dimensions everywhere), <code>EVEN</code> (default round-robin)."
+          "<strong>DISTSTYLEs:</strong> <code>KEY</code> (large join co-location), <code>ALL</code> (replicate tiny dims), <code>EVEN</code> (round-robin)."
         ],
         codeLang: "",
         code: "",
-        trap: "Why shouldn't you create 10 B-Tree indexes on a heavy Postgres staging load table? Every INSERT/UPDATE must update all 10 index trees!"
+        trap: "Avoid adding excessive indexes onto heavy Postgres staging bulk-load tables—slows INSERT throughput!"
       },
       {
-        id: "3.6",
+        id: "4.7",
+        round: "r1",
+        tier: "p1",
+        tags: ["v6", "v6_grill"],
+        mins: "5 min",
+        title: "Q54. v6 Grill: What Redshift cluster node size, Postgres engine version & WLM queues did you run for 100GB+?",
+        spoken: "Amazon Redshift is a cloud-managed MPP service built on PostgreSQL 8.0.2 client wire protocol with AWS-managed patches. For our 100GB+ pharma datasets across 20+ tables (reaching ~200–300 GB uncompressed with history), we ran a multi-node RA3 cluster using ra3.xlplus nodes (2 to 4 nodes depending on environment, 4 vCPUs and 32 GB RAM/node backed by S3 Redshift Managed Storage—superior to legacy dc2.large coupled local SSDs). We configured separate WLM queues with Short Query Acceleration (SQA) so long nightly ETL stored procedures never stalled Tableau dashboards.",
+        intuition: [
+          "<strong>Memorize cold:</strong> <code>ra3.xlplus</code> (2–4 nodes), managed <code>PG 8.0.2</code> protocol, <strong>WLM + SQA</strong> separating ETL vs Tableau!"
+        ],
+        codeLang: "sql",
+        code: `SELECT version();
+SELECT COUNT(DISTINCT node) AS compute_nodes FROM stv_slices;`,
+        trap: "RA3 vs DC2? DC2 couples fixed local SSD (160 GB/node) to compute; RA3 scales S3-backed Managed Storage cleanly!"
+      },
+      {
+        id: "4.8",
         round: "r2",
         tier: "p1",
         tags: [],
         mins: "5 min",
-        title: "Q41. SQL Coding: Find 2nd Highest / Top-N Salary per Department & Employees Earning More Than Their Manager.",
-        spoken: "For 2nd highest salary per department cleanly handling ties, I wrap DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) inside a CTE and filter WHERE drnk = 2. For employees earning more than their manager, since both live inside the employees table, I self-join alias e ON e.manager_id = m.emp_id and filter WHERE e.salary > m.salary.",
+        title: "Q55. SQL Coding: Find 2nd Highest / Top-N Salary per Dept & Employees Earning More Than Manager.",
+        spoken: "For 2nd highest salary per department handling ties cleanly, wrap DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) in a CTE and filter WHERE drnk = 2. For employees earning more than their manager, self-join employees e JOIN employees m ON e.manager_id = m.emp_id WHERE e.salary > m.salary.",
         intuition: [
-          "Never use <code>LIMIT 1 OFFSET 1</code> per department—it breaks on ties AND can't partition easily per group!"
+          "DENSE_RANK handles equal top salaries without failing like LIMIT/OFFSET!"
         ],
         codeLang: "sql",
         code: `WITH ranked AS (
@@ -828,22 +1063,21 @@ WHERE call_date >= '2026-01-01' AND call_date < '2027-01-01';`,
 )
 SELECT * FROM ranked WHERE drnk = 2;
 
--- Self-Join Manager Salary:
 SELECT e.emp_name, e.salary, m.salary AS mgr_sal
 FROM employees e JOIN employees m ON e.manager_id = m.emp_id
 WHERE e.salary > m.salary;`,
-        trap: "Self-join tip: Always verify e.manager_id = m.emp_id (never reversed!)."
+        trap: "Self-join rule: check e.manager_id = m.emp_id carefully (not reversed!)."
       },
       {
-        id: "3.7",
+        id: "4.9",
         round: "r2",
         tier: "p1",
         tags: ["v6"],
         mins: "5 min",
-        title: "Q42. SQL Coding: Find Duplicate Rows and Safely Deduplicate a Production Table.",
-        spoken: "To inspect duplicate keys, I GROUP BY primary key and filter HAVING COUNT(*) > 1. To cleanly deduplicate keeping only the newest record, I assign ROW_NUMBER() OVER (PARTITION BY rx_id ORDER BY updated_at DESC) inside a CTE. In Redshift, instead of massive row-level deletes that leave tombstones needing VACUUM, best practice is inserting WHERE rn = 1 into a staging table and swapping cleanly; in PostgreSQL we delete via ctid WHERE rn > 1.",
+        title: "Q56. SQL Coding: Find Duplicate Rows and Safely Deduplicate a Production Table.",
+        spoken: "Check duplicates with GROUP BY pk HAVING COUNT(*) > 1. To deduplicate keeping the newest row, assign ROW_NUMBER() OVER (PARTITION BY rx_id ORDER BY updated_at DESC) inside a CTE. In Redshift, rebuild cleanly with WHERE rn = 1 into staging and swap via ALTER TABLE RENAME to avoid deleted row tombstones; in PostgreSQL, delete via ctid WHERE rn > 1.",
         intuition: [
-          "Always specify <code>ORDER BY updated_at DESC</code> so you keep the latest row, not an arbitrary stale duplicate."
+          "Always specify <code>ORDER BY updated_at DESC</code> to retain the freshest row!"
         ],
         codeLang: "sql",
         code: `WITH ranked AS (
@@ -851,48 +1085,81 @@ WHERE e.salary > m.salary;`,
   FROM stg_claims
 )
 SELECT * FROM ranked WHERE rn = 1;`,
-        trap: "In PostgreSQL, DELETE uses `ctid` (hidden physical row tuple ID) if no unique PK exists."
+        trap: "In PostgreSQL without a PK column, delete duplicates via hidden physical tuple `ctid`."
       },
       {
-        id: "3.8",
+        id: "4.10",
         round: "r1",
         tier: "p2",
         tags: [],
         mins: "3 min",
-        title: "Q43. What is the difference between DELETE, TRUNCATE, and DROP?",
-        spoken: "DELETE is a DML statement that removes specific rows matching a WHERE filter row-by-row, logs every row deletion so it can be rolled back, and triggers delete triggers—making full-table DELETE slow. TRUNCATE is a DDL command that wipes all rows instantly by deallocating data pages without scanning rows or preserving WHERE filtering, and resets identity counters cleanly. DROP completely removes both the table rows AND its schema structure, constraints, and indexes from the database.",
+        title: "Q57. What is the difference between DELETE, TRUNCATE, and DROP?",
+        spoken: "DELETE is row-by-row DML supporting WHERE filters and rollback logging. TRUNCATE is instant DDL deallocating all pages without row logging or WHERE filtering while keeping table structure. DROP removes both table data AND schema structure/constraints permanently.",
         intuition: [
-          "<strong>DML vs DDL:</strong> <code>DELETE</code> = row-by-row + <code>WHERE</code> + rollbackable. <code>TRUNCATE</code> = instant full wipe, keeps schema. <code>DROP</code> = deletes table schema itself!"
+          "<code>DELETE</code> (WHERE, slow DML) vs <code>TRUNCATE</code> (instant full wipe, keeps schema) vs <code>DROP</code> (deletes table schema)."
         ],
         codeLang: "",
         code: "",
-        trap: "Note: In PostgreSQL and Redshift, even TRUNCATE and DROP can actually roll back IF wrapped inside an explicit BEGIN...ROLLBACK transaction!"
+        trap: "Unlike MySQL/Oracle, PostgreSQL and Redshift actually let TRUNCATE and DROP roll back inside explicit BEGIN...ROLLBACK blocks!"
       },
       {
-        id: "3.9",
+        id: "4.11",
         round: "r1",
         tier: "p2",
         tags: [],
         mins: "4 min",
-        title: "Q44. Compare CTE vs Subquery vs Temp Table vs View / Materialized View.",
-        spoken: "A CTE (WITH clause) makes complex nested logic clean, modular, and readable, and supports recursive queries—existing only for that single SQL execution. A Subquery embeds logic inline, often hurting readability. A Temp Table persists physically inside temp session storage and is ideal when reusing heavy intermediate results across 4 or 5 multi-step stored procedure queries in Redshift/Postgres instead of recalculating a CTE 5 times. Finally, a standard View saves only the SQL definition (re-running every query), whereas a Materialized View physically pre-computes and stores query results for fast BI reads until refreshed.",
+        title: "Q58. Explain SQL Keys (Primary vs Unique vs Foreign), Constraints & ACID Properties.",
+        spoken: "A Primary Key uniquely identifies every row and cannot contain NULL (one per table); a Unique Key enforces uniqueness while allowing NULLs (multiple per table); a Foreign Key enforces referential integrity linking child columns to parent PK/UK. On transactions, ACID guarantees Atomicity (all-or-nothing commit), Consistency (valid constraints/rules before & after), Isolation (concurrent jobs don't see dirty uncommitted writes), and Durability (committed data survives crashes).",
         intuition: [
-          "<strong>When to pick Temp Table over CTE:</strong> Whenever an expensive intermediate join is referenced in 3+ downstream statements in a stored procedure!"
+          "Note on Redshift: Redshift lets you declare PK/FK for query optimizer hints, though Redshift does NOT enforce uniqueness on INSERT—so ETL deduplication is mandatory!"
         ],
         codeLang: "",
         code: "",
-        trap: "Watch out: Does a regular View speed up a slow SQL query? No! Only a Materialized View caches physical query results."
+        trap: "Great Redshift catch: Redshift PK/FK constraints are informational for the optimizer—you must dedup explicitly in ETL!"
       },
       {
-        id: "3.10",
+        id: "4.12",
+        round: "r1",
+        tier: "p2",
+        tags: [],
+        mins: "4 min",
+        title: "Q59. Compare CTE vs Subquery vs Temp Table vs View / Materialized View.",
+        spoken: "A CTE (WITH) boosts readability cleanly per query and allows recursion. Subqueries nest inline logic. A Temp Table physically stores session data on disk/RAM—ideal inside multi-step Redshift stored procedures when reusing heavy intermediate tables 3+ times instead of recalculating a CTE repeatedly. Standard Views rerun stored SQL each query, whereas Materialized Views physically persist pre-computed results for instant BI speed.",
+        intuition: [
+          "Use Temp Tables in stored procedures when an expensive join feeds 3+ downstream tables!"
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Only Materialized Views cache physical data—regular Views do not cache results!"
+      },
+      {
+        id: "4.13",
+        round: "r1",
+        tier: "p2",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q60. Explain Amazon Redshift COPY vs UNLOAD and Redshift Spectrum.",
+        spoken: "Redshift COPY reads multi-GB Parquet/CSV files from S3 in parallel across all slices via IAM roles—far faster than JDBC inserts. UNLOAD reverses the flow, exporting query results cleanly into partitioned S3 Parquet files. Redshift Spectrum lets Redshift compute run joins directly against cold S3 data via the Glue Catalog without paying to store old history inside Redshift SSD/RA3 storage.",
+        intuition: [
+          "<code>COPY</code>: S3 &rarr; Redshift | <code>UNLOAD</code>: Redshift &rarr; S3 Parquet | <code>Spectrum</code>: Query cold S3 in-place."
+        ],
+        codeLang: "sql",
+        code: `UNLOAD ('SELECT * FROM rpt_sales WHERE year = 2025')
+TO 's3://archive-bucket/sales_2025/'
+IAM_ROLE 'arn:aws:iam::123456789012:role/RedshiftRole'
+FORMAT AS PARQUET PARTITION BY (month);`,
+        trap: "Pair COPY with a MANIFEST JSON file whenever external files dynamically appear in S3 during reads!"
+      },
+      {
+        id: "4.14",
         round: "r2",
         tier: "p2",
         tags: [],
         mins: "5 min",
-        title: "Q45. SQL Coding: Month-over-Month (MoM) Growth with LAG() & Cumulative Running Total.",
-        spoken: "I first aggregate daily transactions into monthly buckets inside a CTE. Then LAG(rev) OVER (ORDER BY m) pulls last month's revenue onto the current row, and dividing by NULLIF(prev_rev, 0) computes growth percentage safely without divide-by-zero failures. For running totals, I pair SUM(rev) OVER (ORDER BY m ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) so identical dates don't merge under default RANGE behavior.",
+        title: "Q61. SQL Coding: Month-over-Month Growth (LAG) & Running Total (ROWS vs RANGE).",
+        spoken: "Aggregate monthly revenue in a CTE, apply LAG(rev) OVER (ORDER BY m) to bring previous month's revenue onto each row, and divide safely using NULLIF(prev_rev, 0). For running totals, always specify ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW so duplicate date ties stay sequential rather than lumping together under default RANGE.",
         intuition: [
-          "Always specify explicit <code>ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW</code> instead of relying on default <code>RANGE</code>!"
+          "Always use <code>NULLIF(..., 0)</code> + explicit <code>ROWS BETWEEN</code>!"
         ],
         codeLang: "sql",
         code: `WITH mo AS (SELECT DATE_TRUNC('month', dt) AS m, SUM(amt) AS rev FROM sales GROUP BY 1)
@@ -900,55 +1167,36 @@ SELECT m, rev,
   ROUND((rev - LAG(rev) OVER (ORDER BY m)) * 100.0 / NULLIF(LAG(rev) OVER (ORDER BY m), 0), 2) AS mom_pct,
   SUM(rev) OVER (ORDER BY m ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS run_tot
 FROM mo;`,
-        trap: "Never forget NULLIF(..., 0) on MoM denominator!"
+        trap: "Why does `LAST_VALUE()` often return the wrong row unless paired with `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`? Default window frame ends at CURRENT ROW!"
       },
       {
-        id: "3.11",
+        id: "4.15",
         round: "r2",
         tier: "p2",
         tags: [],
         mins: "4 min",
-        title: "Q46. SQL Coding: Pivot Rows into Columns in a Single Scan (Conditional Aggregation).",
-        spoken: "Whenever we need quarterly or category totals as separate columns without scanning the table multiple times with self-joins, I use Conditional Aggregation—wrapping CASE WHEN inside SUM(). In one single full table pass, Postgres/Redshift sums Q1 amounts into col_q1, Q2 into col_q2, and so on.",
+        title: "Q62. SQL Coding: Pivot Rows into Columns in a Single Scan (Conditional Aggregation).",
+        spoken: "Rather than joining the same table 4 times for Q1–Q4 columns, Conditional Aggregation puts CASE WHEN directly inside SUM(), pivoting rows cleanly across every SQL dialect in a single table scan.",
         intuition: [
-          "Conditional aggregation (`SUM(CASE WHEN ... THEN amt ELSE 0 END)`) works across EVERY SQL dialect cleanly!"
+          "Works identically in Postgres, Redshift, Spark SQL, and Databricks!"
         ],
         codeLang: "sql",
         code: `SELECT doctor_id,
   SUM(CASE WHEN qtr = 'Q1' THEN rx_count ELSE 0 END) AS q1_rx,
-  SUM(CASE WHEN qtr = 'Q2' THEN rx_count ELSE 0 END) AS q2_rx,
-  SUM(CASE WHEN qtr = 'Q3' THEN rx_count ELSE 0 END) AS q3_rx
+  SUM(CASE WHEN qtr = 'Q2' THEN rx_count ELSE 0 END) AS q2_rx
 FROM quarterly_calls GROUP BY doctor_id;`,
-        trap: "Use COUNT(DISTINCT CASE WHEN ... THEN id END) when counting conditional unique IDs (not SUM)."
+        trap: "Use COUNT(DISTINCT CASE WHEN ... THEN id END) when counting conditional unique IDs."
       },
       {
-        id: "3.12",
-        round: "r1",
-        tier: "p2",
-        tags: ["v6"],
-        mins: "4 min",
-        title: "Q47. Explain Amazon Redshift COPY vs UNLOAD and Redshift Spectrum.",
-        spoken: "Redshift COPY loads multi-GB Parquet, CSV, or JSON files from S3 in parallel across every Redshift slice simultaneously using IAM roles—thousands of times faster than JDBC row-by-row inserts. UNLOAD performs the exact reverse, exporting Redshift query results as partitioned Parquet files back out to S3 cleanly in parallel. Finally, Redshift Spectrum lets Redshift compute run joins directly on cold historical data sitting in S3 via the Glue Catalog without paying to store cold terabytes inside Redshift SSD nodes.",
-        intuition: [
-          "<strong><code>COPY</code>:</strong> S3 &rarr; Redshift in parallel. <strong><code>UNLOAD</code>:</strong> Redshift &rarr; S3 Parquet. <strong>Spectrum:</strong> Query S3 cold data directly from Redshift!"
-        ],
-        codeLang: "sql",
-        code: `UNLOAD ('SELECT * FROM rpt_sales WHERE year = 2025')
-TO 's3://archive-bucket/sales_2025/'
-IAM_ROLE 'arn:aws:iam::123456789012:role/RedshiftRole'
-FORMAT AS PARQUET PARTITION BY (month);`,
-        trap: "Use MANIFEST file flag with COPY if upstream creates new files dynamically during read!"
-      },
-      {
-        id: "3.13",
+        id: "4.16",
         round: "r2",
         tier: "p3",
         tags: [],
         mins: "5 min",
-        title: "Q48. SQL Coding Bonus: Find Users / Doctors with 3+ Consecutive Days of Activity (Gaps & Islands).",
-        spoken: "This classic Gaps-and-Islands problem checks consecutive dates per user. First I get distinct (user_id, activity_date) so multiple transactions on one day don't skew counts. Next, I assign ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY activity_date) and subtract that row number in days from activity_date. Because consecutive days increase by 1 alongside row_number increasing by 1, the difference stays constant as a shared island_group date! Grouping by (user_id, island_group) with HAVING COUNT(*) >= 3 immediately reveals streaks.",
+        title: "Q63. SQL Coding Bonus: Find Users / Doctors with 3+ Consecutive Days Activity (Gaps & Islands).",
+        spoken: "Take distinct (doctor_id, call_date) first, assign ROW_NUMBER() OVER (PARTITION BY doctor_id ORDER BY call_date), and subtract that integer sequence from call_date—consecutive days yield a constant group key. Group by (doctor_id, island) HAVING COUNT(*) >= 3.",
         intuition: [
-          "<strong>Magic Trick:</strong> <code>date - row_number = constant group</code> for unbroken consecutive days!"
+          "<code>date - row_number = constant group key</code> for unbroken streaks!"
         ],
         codeLang: "sql",
         code: `WITH uniq AS (SELECT DISTINCT doctor_id, call_date FROM doctor_calls),
@@ -959,40 +1207,22 @@ grp AS (
 )
 SELECT doctor_id, MIN(call_date) AS start_dt, MAX(call_date) AS end_dt, COUNT(*) AS streak
 FROM grp GROUP BY doctor_id, island HAVING COUNT(*) >= 3;`,
-        trap: "Don't forget SELECT DISTINCT (doctor_id, call_date) first—otherwise 3 calls on the same single date falsely look like 3 rows!"
+        trap: "Always deduplicate same-day visits via DISTINCT before numbering days!"
       },
       {
-        id: "3.14",
+        id: "4.17",
         round: "r1",
         tier: "p3",
         tags: ["v6"],
         mins: "3 min",
-        title: "Q49. SQL PR Code Review Checklist: What do you look for when mentoring junior engineers?",
-        spoken: "When reviewing SQL PRs from junior engineers, I verify five checks: first, sargable predicates with no functions wrapping indexed or sortkey columns in WHERE; second, replacing SELECT * with explicit column names; third, proper NULL safety via COALESCE and NULLIF on denominators; fourth, idempotent delete-insert or merge logic wrapped in transactions so reruns never duplicate data; and fifth, verifying EXPLAIN plans for unexpected cross joins or broadcast bottlenecks.",
+        title: "Q64. SQL PR Code Review Checklist: What do you look for when mentoring junior engineers?",
+        spoken: "In SQL code reviews I verify five habits: sargable date/range WHERE filters, explicit column names instead of SELECT *, NULL safety via COALESCE/NULLIF, idempotent transactional DELETE+INSERT/MERGE reruns, and EXPLAIN checks for cross joins or wrong DISTKEY shuffles.",
         intuition: [
-          "Matches Resume v6 leadership bullet: shows practical code-review habits immediately!"
+          "Shows genuine senior PR leadership directly aligned with Resume v6!"
         ],
         codeLang: "",
         code: "",
-        trap: "Always check left-join filters weren't accidentally placed in WHERE!"
-      },
-      {
-        id: "3.15",
-        round: "r1",
-        tier: "p1",
-        tags: ["v6", "v6_grill"],
-        mins: "5 min",
-        title: "Q76. v6 Grill: What Amazon Redshift cluster type, node size, Postgres engine version & WLM setup did you use for 100GB+?",
-        spoken: "Amazon Redshift is a cloud-managed MPP warehouse built on a customized PostgreSQL 8.0.2 engine compatibility protocol with continuous AWS-managed engine patches—not a manual Postgres 14 cluster. For our 100GB+ pharma datasets across 20+ tables—plus historical Conformed snapshots reaching roughly 200 to 300 GB uncompressed—we ran a multi-node RA3 cluster, specifically ra3.xlplus nodes (2 to 4 nodes depending on environment, 4 vCPUs and 32 GB RAM per node with Redshift Managed Storage backed by S3). We also configured Workload Management (WLM) queues with Short Query Acceleration (SQA) so long nightly ETL stored procedures never blocked interactive Tableau executive KPI dashboards.",
-        intuition: [
-          "<strong>Exact Cluster Spec to Dictate:</strong> <code>ra3.xlplus</code> (2–4 nodes: 4 vCPU, 32 GB RAM/node, RMS S3 storage) — decouples compute from storage vs legacy <code>dc2.large</code>.",
-          "<strong>Version answer:</strong> Managed AWS Redshift built on PG 8.0.2 client wire protocol with automated AWS releases."
-        ],
-        codeLang: "sql",
-        code: `-- Check exact cluster version, node count & WLM queues live:
-SELECT version();
-SELECT COUNT(DISTINCT node) AS compute_nodes FROM stv_slices;`,
-        trap: "Why pick RA3 (ra3.xlplus) over DC2 (dc2.large)? DC2 couples fixed local SSD (160 GB/node) to compute; RA3 scales S3-backed Redshift Managed Storage independently!"
+        trap: "Catch left-join right-table predicates moved accidentally into WHERE!"
       }
     ]
   }

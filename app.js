@@ -2,9 +2,9 @@
   "use strict";
 
   const START_DATE = "2026-12-24"; // Day 1
-  const TASKS_PER_DAY = 4; // 84 Q&As / 4 per day = 21 study days (Dec 24 -> Jan 13)
-  const STORAGE_KEY = "lakhbeer_de_hub_v5";
-  const PREV_SETTINGS_KEYS = ["lakhbeer_de_hub_v4", "lakhbeer_de_hub_v3", "lakhbeer_de_hub_v2"];
+  const TASKS_PER_DAY = 4; // 98 Q&As / 4 per day = 25 study days (Dec 24 -> Jan 17)
+  const STORAGE_KEY = "lakhbeer_de_hub_v6";
+  const PREV_SETTINGS_KEYS = ["lakhbeer_de_hub_v5", "lakhbeer_de_hub_v4", "lakhbeer_de_hub_v3", "lakhbeer_de_hub_v2"];
   const VIEW_ORDER = ["today", "roadmap", "calendar", "stories", "mock"];
   const TIER_WEIGHT = { p1: 1, p2: 2, p3: 3 };
 
@@ -256,6 +256,16 @@
         svgBox(170, 14, 240, 82, "Topic: rx_events (Broker Cluster)", "P0 [0,1,2] | P1 [0,1] | P2 [0,1,2]", "var(--emerald-soft)", "var(--emerald)") +
         svgArrow(410, 54, 444, 54, "1:1 Lock", m) +
         svgBox(446, 14, 164, 82, "Consumer Group A", "C1<-P0, C2<-P1, C3<-P2", "var(--amber-soft)", "var(--amber)")
+      );
+    }
+    if (key === "unity_catalog") {
+      return wrapSvg("Databricks Unity Catalog 3-Level Namespace + AWS S3 Storage Credentials", 620, 132, (m) =>
+        svgBox(8, 14, 174, 54, "Unity Catalog", "Control Plane + RBAC", "var(--accent-soft)", "var(--accent)") +
+        svgArrow(182, 41, 212, 41, "", m) +
+        svgBox(214, 14, 194, 54, "Catalog.Schema.Table", "pharma_prod.gold.fact_calls", "var(--emerald-soft)", "var(--emerald)") +
+        svgArrow(408, 41, 454, 41, "IAM Role", m) +
+        svgBox(456, 14, 154, 54, "External Location", "s3://refined/delta/ (VPC)", "var(--amber-soft)", "var(--amber)") +
+        svgBox(8, 82, 602, 36, "Data Plane VPC Clusters use UC Storage Credentials (Zero Hardcoded Keys)", "", "var(--surface-2)", "var(--border)")
       );
     }
     return "";

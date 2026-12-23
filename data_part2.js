@@ -1,22 +1,22 @@
-// Part 2: Priority-Sorted Question-Wise Data Engineer Interview Hub (v6 + Service-Based DE)
-// Topics 4-8: Data Modeling (5 Qs), AWS & Projects (10 Qs), Docker/ECS & Git CI/CD (4 Qs), Kafka Basics (2 Qs), Behavioral & HR (5 Qs) = 26 Qs (Total 75 Qs)
+// Part 2: Priority-Sorted 9-Topic Question-Wise Data Engineer Interview Hub (Q65-Q98)
+// Topics 5-9: Data Modeling (5 Qs), AWS & v6 Projects (15 Qs), Docker/CI-CD (4 Qs), Kafka (3 Qs), Behavioral & HR (7 Qs) = 34 Qs (Total 98 Qs)
 
 window.PREP_MODULES_PART2 = [
   {
     id: "modeling",
-    week: "Topic 4 · 5 Questions",
+    week: "Topic 5 · 5 Questions (Q65–Q69)",
     title: "Data Modeling, Redshift Medallion & Warehousing Q&A",
     goal: "Medallion layers, Star vs Snowflake Schema, SCD Type 1/2 atomic SQL, Incremental Idempotency, and Fact types.",
     tasks: [
       {
-        id: "4.1",
+        id: "5.1",
         round: "r1",
         tier: "p1",
         tags: ["v6"],
         diagram: "redshift_medallion",
         mins: "4 min",
-        title: "Q50. Explain the Medallion Architecture you implemented in Redshift (Staging -> Conformed -> Reporting).",
-        spoken: "In our pharma warehouse on Amazon Redshift, data flows cleanly across three Medallion tiers. First is Staging, receiving parallel COPY loads directly from Refined S3 buckets preserving source lineage. Second is Conformed, where stored procedures deduplicate records, apply business rules, and maintain SCD Type 1 and Type 2 history across 20+ core entity tables. Third is Reporting, modeled as a Snowflake Schema with pre-joined business metrics and Tableau-optimized views so executive dashboards stay sub-second and isolated from upstream changes.",
+        title: "Q65. Explain the Medallion Architecture you implemented in Redshift (Staging -> Conformed -> Reporting).",
+        spoken: "In our pharma warehouse on Amazon Redshift at TCS, data flows cleanly across three Medallion tiers. First is Staging, receiving parallel COPY loads directly from Refined S3 buckets preserving source lineage. Second is Conformed, where stored procedures deduplicate records, apply business rules, and maintain SCD Type 1 and Type 2 history across 20+ core entity tables. Third is Reporting, modeled as a Snowflake Schema with pre-joined business metrics and Tableau-optimized views so executive dashboards stay sub-second and isolated from upstream changes.",
         intuition: [
           "<strong>3 Redshift Tiers:</strong> <strong>Staging</strong> (COPY landing) &rarr; <strong>Conformed</strong> (Dedup + SCD Type 1/2) &rarr; <strong>Reporting</strong> (Snowflake Schema &rarr; Tableau)."
         ],
@@ -24,34 +24,34 @@ window.PREP_MODULES_PART2 = [
         code: `-- 1. COPY INTO stg_claims FROM 's3://refined/claims/' IAM_ROLE '...' FORMAT AS PARQUET;
 -- 2. CALL sp_load_conformed_claims();   -- Dedup + SCD Type 2 history
 -- 3. CALL sp_refresh_rpt_sales_star();  -- Reporting layer for Tableau`,
-        trap: "Why do final transforms inside Redshift (ELT) after Glue cleans raw files? Redshift MPP SQL excels at complex multi-table relational joins across 20+ warehouse tables!"
+        trap: "Why run final transforms inside Redshift (ELT) after Glue cleans raw files? Redshift MPP SQL excels at complex multi-table relational joins across 20+ warehouse tables!"
       },
       {
-        id: "4.2",
+        id: "5.2",
         round: "r1",
         tier: "p1",
         tags: ["v6"],
         mins: "4 min",
-        title: "Q51. Star Schema vs Snowflake Schema — why did you choose Snowflake Schema in your Reporting layer?",
-        spoken: "In a Star Schema, one Fact table connects to flat, denormalized Dimension tables—offering minimal joins and simple fast reads at the cost of repeating hierarchy attributes. In a Snowflake Schema, shared dimensions are normalized into sub-dimension hierarchy tables. We picked Snowflake Schema inside our Redshift Reporting layer because pharma hierarchies—doctors linked to hospitals, specialties, and brick territories—share many-to-many lookups across multiple fact tables; normalizing eliminated update anomalies while aligned Redshift DISTKEY and SORTKEY kept Tableau queries fast.",
+        title: "Q66. Star Schema vs Snowflake Schema — why did you choose Snowflake Schema in your Reporting layer?",
+        spoken: "In a Star Schema, one Fact table connects to flat, denormalized Dimension tables—offering minimal joins and fast simple reads at the cost of repeating hierarchy attributes. In a Snowflake Schema, shared dimensions normalize into sub-dimension hierarchy tables. We picked Snowflake Schema inside our Redshift Reporting layer because pharma hierarchies—doctors linked to hospitals, specialties, and brick territories—share many-to-many lookups across multiple fact tables; normalizing eliminated update anomalies while aligned Redshift DISTKEY and SORTKEY kept Tableau queries fast.",
         intuition: [
-          "<strong>Star:</strong> Denormalized dims, fewest joins. <strong>Snowflake:</strong> Normalized sub-dimensions, removes redundant hierarchy anomalies."
+          "<strong>Star:</strong> Denormalized dims, fewest joins. <strong>Snowflake:</strong> Normalized sub-dimensions, avoids redundant hierarchy update anomalies."
         ],
         codeLang: "",
         code: "",
-        trap: "Address the BI latency concern proactively: state that aligned Redshift DISTKEY/SORTKEY kept snowflake joins fast for Tableau!"
+        trap: "Address BI join latency proactively: mention aligned Redshift DISTKEY/SORTKEY kept snowflake joins fast for Tableau!"
       },
       {
-        id: "4.3",
+        id: "5.3",
         round: "r1",
         tier: "p1",
         tags: ["v6"],
         diagram: "scd2_timeline",
         mins: "5 min",
-        title: "Q52. What is SCD Type 1 vs SCD Type 2? Walk through implementing SCD Type 2 in Redshift / SQL.",
-        spoken: "Slowly Changing Dimensions handle how attribute updates get stored. SCD Type 1 overwrites old values directly with zero history—ideal for typo fixes. SCD Type 2 preserves full historical accuracy by inserting a new version row whenever tracked columns change: we expire the previous active row setting is_current = false and end_date = CURRENT_DATE - 1, then insert the updated row with a new surrogate key, is_current = true, and end_date = '9999-12-31' inside an atomic transaction.",
+        title: "Q67. What is SCD Type 1 vs SCD Type 2? Walk through implementing SCD Type 2 in Redshift / SQL.",
+        spoken: "Slowly Changing Dimensions govern how dimension updates get stored. SCD Type 1 overwrites old values directly with zero history—ideal for typo fixes. SCD Type 2 preserves full historical accuracy by inserting a new version row whenever tracked columns change: we expire the previous active row setting is_current = false and end_date = CURRENT_DATE - 1, then insert the updated row with a new surrogate key, is_current = true, and end_date = '9999-12-31' inside an atomic transaction.",
         intuition: [
-          "<strong>Hash Optimization:</strong> Compare an <code>MD5</code>/<code>SHA2</code> row hash of tracked attributes instead of chaining 15 <code>OR col != col</code> checks!"
+          "Compare an <code>MD5</code>/<code>SHA2</code> hash of tracked columns instead of chaining 15 <code>OR col != col</code> comparisons!"
         ],
         codeLang: "sql",
         code: `BEGIN TRANSACTION;
@@ -63,18 +63,18 @@ SELECT s.doctor_id, s.territory, s.row_hash, CURRENT_DATE, '9999-12-31', TRUE
 FROM stg_doctor s LEFT JOIN dim_doctor d ON s.doctor_id = d.doctor_id AND d.is_current = TRUE
 WHERE d.doctor_id IS NULL OR d.row_hash <> s.row_hash;
 COMMIT;`,
-        trap: "Always wrap UPDATE + INSERT inside BEGIN ... COMMIT so concurrent BI dashboards never catch a mid-update gap!"
+        trap: "Always wrap UPDATE + INSERT inside BEGIN ... COMMIT so concurrent dashboards never catch a mid-update gap!"
       },
       {
-        id: "4.4",
+        id: "5.4",
         round: "r1",
         tier: "p1",
         tags: ["v6"],
         mins: "4 min",
-        title: "Q53. Full Load vs Incremental Load (Watermarking) — How do you guarantee pipeline idempotency?",
-        spoken: "Full loads wipe and reload everything each run—only viable for tiny reference dimensions. For 100GB+ datasets we use Incremental Load tracked via a high-watermark column (like updated_at), pulling only delta changes since the last successful commit. To keep pipelines strictly idempotent so re-running any failed date batch produces zero duplicate rows, we wrap a partition DELETE + INSERT (or atomic MERGE) inside a transaction and add a small 1-to-2 day sliding watermark lookback window to absorb late-arriving records safely.",
+        title: "Q68. Full Load vs Incremental Load (Watermarking) — How do you guarantee pipeline idempotency?",
+        spoken: "Full loads wipe and reload everything each run—only viable for tiny reference dimensions. For 100GB+ datasets we use Incremental Load tracked via a high-watermark column like updated_at, pulling only delta changes since the last successful commit. To keep pipelines strictly idempotent so re-running any failed date batch produces zero duplicates, we wrap a partition DELETE + INSERT (or atomic MERGE) inside a transaction and add a small 1-to-2 day sliding lookback window to catch late-arriving records safely.",
         intuition: [
-          "<strong>Idempotent meaning:</strong> Running the job 1 time or 10 times for the same batch yields the <strong>exact same data without duplicates</strong>."
+          "<strong>Idempotent meaning:</strong> Running the job 1 time or 10 times for the same batch yields the exact same data without duplicates."
         ],
         codeLang: "sql",
         code: `BEGIN;
@@ -84,507 +84,502 @@ COMMIT;`,
         trap: "What if Tuesday's upstream API file arrives on Thursday? Sliding lookback catches late-arriving facts cleanly!"
       },
       {
-        id: "4.5",
+        id: "5.5",
         round: "r1",
         tier: "p3",
         tags: [],
         mins: "4 min",
-        title: "Q54. Bonus Modeling: Fact vs Dimension tables, 3 Fact Types & Factless Fact tables?",
-        spoken: "Fact tables hold numeric business events (calls, prescriptions, revenue) and foreign keys growing by millions of rows daily; Dimensions store descriptive who/what/where/when context. Three Fact types exist: Transactional (one row per event), Periodic Snapshot (monthly/daily rollups), and Accumulating Snapshot (multi-stage order lifecycle updates). A Factless Fact Table records an intersection event having zero numeric measure—for instance tracking which doctors attended a medical symposium, containing purely dimension foreign keys.",
+        title: "Q69. Bonus Modeling: Fact vs Dimension tables, 3 Fact Types & Factless Fact tables?",
+        spoken: "Fact tables hold numeric business events (calls, claims, sales) and foreign keys growing by millions of rows daily; Dimensions store descriptive who/what/where/when context. Three Fact types exist: Transactional (one row per event), Periodic Snapshot (monthly/daily rollups), and Accumulating Snapshot (lifecycle stage milestones). A Factless Fact Table records an intersection event having zero numeric measure—for instance tracking which doctors attended a symposium.",
         intuition: [
-          "<strong>Factless Fact example:</strong> Event attendance or student enrollment intersection tables!"
+          "Conformed Dimension = shared dimension (like <code>dim_date</code> or <code>dim_doctor</code>) joined consistently across multiple Fact tables."
         ],
         codeLang: "",
         code: "",
-        trap: "What is a Conformed Dimension? A single shared dimension (like dim_date or dim_doctor) joined cleanly across multiple Fact tables."
+        trap: "Keep Factless Fact examples concrete (event attendance or student enrollment intersections)!"
       }
     ]
   },
   {
     id: "aws",
-    week: "Topic 5 · 16 Questions",
-    title: "AWS Stack, Amazon Athena & Resume v6 Projects Q&A",
-    goal: "Your flagship Project 1 & Project 2 walk-throughs, OSRM on ECS, Athena S3 cost tuning, S3 lifecycle, Lambda & IAM.",
+    week: "Topic 6 · 15 Questions (Q70–Q84)",
+    title: "AWS Services & Resume v6 Projects (Project 1 & 2 Grouped)",
+    goal: "Project 1 deep-dives together -> Project 2 deep-dives together -> Core AWS Stack (Athena, Glue, Lambda, S3, IAM, FinOps).",
     tasks: [
       {
-        id: "5.1",
+        id: "6.1",
         round: "r1",
         tier: "p1",
-        tags: ["v6"],
+        tags: ["v6", "v6_grill"],
         diagram: "aws_project1",
         mins: "6 min",
-        title: "Q55. Walk me through Project 1 end-to-end: Multi-source S3 -> Event Alert -> Glue -> Athena -> Lambda COPY -> Redshift -> Tableau.",
-        spoken: "In Project 1, multiple vendor and internal pharma feeds drop raw CSV/JSON files into our S3 Raw bucket. An S3 Event Notification automatically fires an operations status email alert and triggers an AWS Glue PySpark ETL job. Inside Glue we enforce explicit schemas, normalize formats, quarantine invalid rows, handle NULLs, and output partitioned Parquet files to our Refined S3 bucket—which analysts and QA engineers also inspect directly via Amazon Athena without loading bad data downstream. Writing into Refined triggers an AWS Lambda function that runs a parallel Redshift COPY command via IAM Role into our Redshift Staging, Conformed, and Snowflake-modeled Reporting layers powering Tableau.",
+        title: "Q70. [Project 1] Walk me through Project 1 end-to-end: Raw S3 -> Glue -> Athena -> Lambda COPY -> Redshift -> Tableau.",
+        spoken: "In Project 1 (2021–2025 for our pharma client at TCS), multiple upstream feeds drop raw CSV/JSON files into our S3 Raw bucket. An S3 Event Notification automatically sends an operations email alert and triggers an AWS Glue ETL job. Inside Glue we enforce explicit schemas, normalize formats, quarantine invalid rows, handle NULLs, and write partitioned Parquet files into S3 Refined—which analysts and QA teams also query directly via Amazon Athena without loading bad data downstream. That Refined write triggers an AWS Lambda function running a parallel Redshift COPY command via IAM Role into our Redshift Staging, Conformed, and Snowflake-modeled Reporting layers powering Tableau KPI reports.",
         intuition: [
-          "<strong>Speak the flow cleanly:</strong> Raw S3 &rarr; Event Email + Glue Clean &rarr; Refined Parquet S3 (+ Athena QA) &rarr; Lambda Redshift <code>COPY</code> &rarr; Medallion Layers &rarr; Tableau."
+          "<strong>Project 1 Chain:</strong> Raw S3 &rarr; Email + Glue Clean &rarr; Refined Parquet S3 (+ Athena QA) &rarr; Lambda Redshift <code>COPY</code> &rarr; Medallion Layers &rarr; Tableau."
         ],
         codeLang: "sql",
         code: `COPY stg.pharma_claims
 FROM 's3://company-refined/claims/dt=2026-12-24/'
 IAM_ROLE 'arn:aws:iam::123456789012:role/RedshiftS3ReadRole'
 FORMAT AS PARQUET;`,
-        trap: "Why COPY via Lambda instead of connecting Glue over JDBC inserts? Redshift COPY reads S3 files across all compute slices in parallel!"
+        trap: "Always connect Athena cleanly: Athena enabled instant S3 QA before downstream Redshift loads!"
       },
       {
-        id: "5.2",
+        id: "6.2",
         round: "r1",
         tier: "p1",
-        tags: ["v6"],
+        tags: ["v6", "v6_grill"],
+        mins: "4 min",
+        title: "Q71. [Project 1 & 2 Scale] Exact Data Volume (GB), Row Counts, File Formats & Table Count across both projects?",
+        spoken: "In Project 1, cumulative warehouse footprint is 100GB+ across 20+ core tables—spanning raw, staging, conformed history, and Snowflake reporting schemas. Daily incremental drops range from ~500 MB to 3 GB per batch across incoming CSV/JSON feeds (~2 to 8 million rows daily), compressed roughly 4x into Snappy Parquet (128–256 MB chunks) in S3 Refined. In Project 2 (Sales Rep Route Optimization), monthly snapshots run smaller (~5 to 15 GB across Veeva call history, DT scores, and ~50K–100K HCP/hospital nodes), while hourly/incremental territory updates run under 50–200 MB—making the bottleneck N-by-N driving matrix calculation via OSRM on ECS rather than petabyte storage.",
+        intuition: [
+          "<strong>Project 1:</strong> Warehouse scale (`100GB+`, `20+ tables`, `0.5–3 GB/day`). <strong>Project 2:</strong> Compute/Graph matrix scale (`5–15 GB` monthly, `<200 MB` hourly)."
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Stay grounded strictly at 100GB+ scale matching v6—realistic numbers build instant interviewer trust!"
+      },
+      {
+        id: "6.3",
+        round: "r1",
+        tier: "p1",
+        tags: ["v6", "v6_grill"],
+        mins: "4 min",
+        title: "Q72. [Project 1] Why trigger Lambda Redshift COPY instead of having Glue write via JDBC?",
+        spoken: "Connecting Glue over JDBC forces Spark executors to push serialized writes over limited connections, overloading Redshift's leader node and making retries fragile. Instead, Glue stays stateless writing clean Parquet to S3 Refined—giving analysts ad-hoc Athena querying AND a replayable Lake layer. That S3 event triggers AWS Lambda calling the asynchronous Redshift Data API (execute_statement) to issue a parallel Redshift COPY across every compute slice simultaneously without locking Glue DPUs or hitting Lambda's 15-minute ceiling.",
+        intuition: [
+          "<strong>Asynchronous Data API:</strong> Lambda dispatches Redshift <code>COPY</code> in &lt;1 sec without waiting idly inside Lambda timeout!"
+        ],
+        codeLang: "",
+        code: "",
+        trap: "If asked how Lambda avoids 15-min timeout during large COPY: Redshift Data API executes asynchronously!"
+      },
+      {
+        id: "6.4",
+        round: "r2",
+        tier: "p2",
+        tags: ["v6", "v6_grill"],
+        mins: "4 min",
+        title: "Q73. [Project 1] Did Tableau run Live or Extracts on Redshift Reporting, and how did dashboards stay fast?",
+        spoken: "For heavy executive Pharma KPI dashboards sliced across 20+ tables, Tableau used scheduled Extracts refreshed right after our Conformed-to-Reporting stored procedures completed—delivering sub-second UX without slamming warehouse CPU. For operational drill-down views needing daily freshness, Tableau used Live connections aimed strictly at pre-aggregated Reporting Snowflake views backed by Redshift Short Query Acceleration (SQA), SORTKEY date pruning, and co-located DISTKEYs.",
+        intuition: [
+          "Never point Live BI tools directly at raw/staging schemas!"
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Coordinate Tableau Extract schedules after Redshift ETL status completion checks so reports never show stale partial numbers!"
+      },
+      {
+        id: "6.5",
+        round: "r1",
+        tier: "p1",
+        tags: ["v6", "v6_grill"],
         diagram: "aws_project2",
         mins: "6 min",
-        title: "Q56. Walk me through Project 2: Sales Rep Route Optimization (EventBridge -> Veeva + Redshift -> OSRM on ECS -> Salesforce).",
-        spoken: "My second major project builds daily optimal field schedules for pharma Sales Representatives visiting doctors and hospitals. We run two EventBridge schedules: a full monthly territory optimization pipeline and an incremental/hourly re-optimization pipeline capturing rep call updates or schedule requests. On trigger, Lambda and AWS Glue extract Dynamic Targeting (DT), Opportunity, email/call history, hospital addresses, and Territory Manager home locations from Redshift and Veeva feeds. We geocode addresses via AWS Location Service, compute true road drive-time matrices using an OSRM Docker service on Amazon ECS, tune Glue PySpark for our upstream greedy model, and sync schedules back into Salesforce Territory Manager.",
+        title: "Q74. [Project 2] Walk me through Sales Rep Route Optimization (EventBridge -> Veeva + Redshift -> OSRM ECS -> Salesforce).",
+        spoken: "My second project builds daily optimal visit routes for pharma field Sales Representatives visiting doctors and hospitals. EventBridge runs both a monthly full refresh and hourly/incremental re-optimization pipelines whenever reps log schedule updates. On trigger, Lambda and SQL extract Dynamic Targeting (DT), Opportunity, email/call history, hospital addresses, and Territory Manager home locations from Redshift and Veeva feeds. We geocode addresses with Amazon Location Service, query an in-VPC OSRM Docker container on Amazon ECS for road drive-time matrices, tune Glue PySpark (partitioning, caching, broadcast joins) feeding a Greedy optimization model, and sync finalized schedules back into Salesforce Territory Manager.",
         intuition: [
-          "<strong>3 Data Inputs:</strong> Doctor Priority/DT + Hospital/Doctor Addresses + TM Home Address (from Redshift &amp; Veeva).",
-          "<strong>2 Cadences:</strong> Monthly full reset + Incremental/Hourly EventBridge re-optimization."
+          "<strong>3 Data Inputs:</strong> DT Priority/Opportunity + Doctor/Hospital Addresses + TM Home Address (from Redshift &amp; Veeva)."
         ],
         codeLang: "text",
         code: `EventBridge (Monthly + Hourly/Incremental Trigger)
   -> Lambda & SQL pull Redshift + Veeva DT / Opportunity / Call History
-  -> Geocode Lat/Long (AWS Location Service)
-  -> Road Matrix (OSRM on Amazon ECS Docker)
-  -> Glue PySpark Staging/Refined Files -> Python Greedy Model -> Salesforce Schedules`,
-        trap: "Why use road driving time from OSRM instead of straight-line GPS distance? Two clinics 3 km apart across a river might take 35 minutes by road!"
+  -> Geocode Lat/Long (Amazon Location Service)
+  -> Road Matrix (OSRM Docker on Amazon ECS)
+  -> Glue PySpark Staging/Refined Files -> Python Greedy Model -> Salesforce Territory Manager`,
+        trap: "Explain why road travel time beats straight-line Haversine distance (highways, traffic arteries, bridges matter!)."
       },
       {
-        id: "5.3",
-        round: "r1",
-        tier: "p1",
-        tags: ["v6"],
-        mins: "4 min",
-        title: "Q57. Why did you migrate road travel-time calculation from AWS Location Service to OSRM running on Amazon ECS?",
-        spoken: "Initially we called AWS Location Service for both geocoding and doctor-to-doctor distance matrices. During full monthly territory optimizations involving thousands of address pairs per rep, AWS Location Service's API throttling limits and per-matrix API costs hit bottlenecks. We kept AWS Location Service strictly for address geocoding and deployed the open-source OSRM routing engine inside Docker containers on Amazon ECS Fargate with regional road networks cached in RAM. Internal ECS routing eliminated external API throttling, lowered monthly AWS costs significantly, and delivered sub-10 millisecond route matrices.",
-        intuition: [
-          "<strong>Dual impact:</strong> 0 external API rate limits + major AWS routing cost savings via in-VPC OSRM containers on ECS."
-        ],
-        codeLang: "",
-        code: "",
-        trap: "How do you refresh OSM road updates? Periodically rebuild the regional OSRM graph image via CI and roll out a zero-downtime ECS task replacement."
-      },
-      {
-        id: "5.4",
-        round: "r1",
-        tier: "p1",
-        tags: ["v6"],
-        mins: "4 min",
-        title: "Q58. How does Amazon Athena work, and how do you query S3 files while keeping Athena costs near zero?",
-        spoken: "Amazon Athena is a serverless interactive Trino/Presto SQL engine that queries S3 files in place using schemas in AWS Glue Data Catalog without managing servers or ingesting into Redshift first. Because Athena charges roughly $5 per TB scanned, three habits keep costs minimal: convert JSON/CSV to columnar Snappy-compressed Parquet so Athena scans only needed columns, partition S3 paths by year/month/date and always filter partition keys in WHERE, and never write SELECT * on multi-terabyte buckets.",
-        intuition: [
-          "<strong>Billing formula:</strong> Strictly <strong>$5 per TB scanned</strong> &rarr; Parquet + Partitioning cuts scanned bytes by <strong>95%+</strong>!"
-        ],
-        codeLang: "sql",
-        code: `SELECT doctor_id, SUM(amount) FROM refined_claims
-WHERE year = '2026' AND month = '12' GROUP BY doctor_id;`,
-        trap: "How does Athena discover newly dropped daily S3 partition folders? Run MSCK REPAIR TABLE (or configure Glue Crawlers / Partition Projection)."
-      },
-      {
-        id: "5.5",
-        round: "r1",
-        tier: "p1",
-        tags: ["v6"],
-        mins: "4 min",
-        title: "Q59. Explain AWS Glue internals: DPUs, Glue Catalog, DynamicFrame vs Spark DataFrame, and Bookmarks.",
-        spoken: "AWS Glue provides serverless Apache Spark billed per DPU (1 standard G.1X worker gives 4 vCPUs and 16 GB RAM). Glue Data Catalog serves as our shared metadata hive so Glue, Athena, and Redshift Spectrum read identical table definitions. Inside Glue PySpark scripts, DynamicFrames handle inconsistent schemaless JSON safely via ResolveChoice, which we convert to native Spark DataFrames with .toDF() for Catalyst optimizations and window joins. Finally, Glue Job Bookmarks track file modification state via transformation_ctx keys so incremental runs skip already processed S3 objects.",
-        intuition: [
-          "<code>G.1X</code> = 4 vCPU, 16 GB RAM | <code>G.2X</code> = 8 vCPU, 32 GB RAM. Pass unique <code>transformation_ctx</code> strings or Bookmarks fail!"
-        ],
-        codeLang: "python",
-        code: `dyf = glueContext.create_dynamic_frame.from_catalog(database="raw", table_name="claims", transformation_ctx="src_claims")
-df = dyf.toDF()`,
-        trap: "When to disable Glue Bookmarks? Whenever re-processing modified/overwritten historical files under an existing S3 prefix!"
-      },
-      {
-        id: "5.6",
-        round: "r1",
-        tier: "p2",
-        tags: ["v6"],
-        mins: "4 min",
-        title: "Q60. AWS Lambda vs AWS Glue — When do you choose each, and what are Lambda's hard limits?",
-        spoken: "AWS Lambda fits fast event-driven orchestration and small transformations under a few hundred MB—like firing a Redshift COPY trigger when a Refined file lands, validating API webhooks, or invoking EventBridge tasks. Lambda has hard limits of 15 minutes max runtime, 10 GB max memory, and 10 GB ephemeral /tmp space. For distributed multi-GB CSV cleaning, heavy joins, schema validation, or writing partitioned Parquet across S3, I always pick AWS Glue Spark so work scales horizontally with zero 15-minute ceiling.",
-        intuition: [
-          "<strong>Hard numbers:</strong> Lambda = <strong>15 min timeout</strong>, <strong>10 GB RAM</strong>. Use Redshift Data API so Lambda triggers COPY async without blocking!"
-        ],
-        codeLang: "",
-        code: "",
-        trap: "Remember: Never run heavy multi-GB joins inside Lambda Pandas!"
-      },
-      {
-        id: "5.7",
-        round: "r1",
-        tier: "p2",
-        tags: ["v6"],
-        mins: "4 min",
-        title: "Q61. Explain Amazon S3 Storage Classes, Lifecycle Policies & Solving Small Parquet File Bloat.",
-        spoken: "We optimize S3 storage billing using Lifecycle Policies matching access patterns: active Refined and Reporting tables stay in S3 Standard; raw landing archives older than 30 days transition automatically to Standard-IA or Intelligent-Tiering; and multi-year compliance archives move to Glacier Instant/Flexible Retrieval before expiration. Separately, if frequent small ingestion batches create thousands of 1 MB S3 files that degrade Athena and Spark listing speed, we schedule a Glue compaction job using coalesce() to rewrite balanced 128 MB to 256 MB Parquet chunks.",
-        intuition: [
-          "<strong>Ideal S3 Parquet chunk size:</strong> <strong>128 MB – 256 MB</strong> per file."
-        ],
-        codeLang: "",
-        code: "",
-        trap: "Careful: Moving tiny <128 KB objects into Standard-IA triggers minimum object-size charges (billed as 128 KB)!"
-      },
-      {
-        id: "5.8",
-        round: "r1",
-        tier: "p2",
-        tags: ["v6"],
-        mins: "4 min",
-        title: "Q62. How do you monitor pipelines and enforce Data Governance (CloudWatch, SNS, DLQ, IAM, Quarantine)?",
-        spoken: "We implement monitoring at both job-health and data-quality tiers. Glue, Lambda, and ECS OSRM emit structured JSON logs with run_id and row counts into Amazon CloudWatch Logs. Metric Alarms paired with EventBridge rules trigger instant Amazon SNS notifications on job crashes or SLA slips, while failed Lambda events automatically land in an SQS Dead Letter Queue for safe replay. On Data Governance, we enforce IAM least-privilege roles without hardcoded keys, SSE-KMS/SSE-S3 encryption, Glue Data Catalog schemas, row-count reconciliation checks, and quarantine S3 prefixes for bad records.",
-        intuition: [
-          "Matches Accenture JD verbatim: observability + proactive alerting + security governance."
-        ],
-        codeLang: "",
-        code: "",
-        trap: "Mention row-count reconciliation (Raw count == Refined count + Quarantine count) as a proactive data quality gate!"
-      },
-      {
-        id: "5.9",
-        round: "r2",
-        tier: "p2",
-        tags: ["v6"],
-        mins: "4 min",
-        title: "Q63. Scenario: Your production Glue or Redshift COPY job fails with Access Denied. Walk me through debugging it.",
-        spoken: "I check four layers systematically: first verify the executing IAM Role policy (Glue service role or Redshift IAM_ROLE, NOT my personal user!) has BOTH s3:ListBucket on the bucket ARN and s3:GetObject/PutObject on bucket/*; second, if SSE-KMS encrypts the bucket, confirm kms:Decrypt and kms:GenerateDataKey permissions on both the IAM role AND KMS Key Policy; third, inspect S3 Bucket Policies for explicit Deny or VPC endpoint restrictions; and fourth trace exact denied actions inside AWS CloudTrail.",
-        intuition: [
-          "Classic bug: Giving <code>s3:GetObject</code> on <code>bucket/*</code> while forgetting <code>s3:ListBucket</code> on <code>bucket</code>!"
-        ],
-        codeLang: "",
-        code: "",
-        trap: "If accessing S3 across AWS accounts, BOTH the source IAM Role policy AND target S3 Bucket Policy must grant permission!"
-      },
-      {
-        id: "5.10",
-        round: "r1",
-        tier: "p3",
-        tags: ["v6"],
-        mins: "3 min",
-        title: "Q64. FinOps Bonus: What cloud cost optimizations save money across S3, Athena, Glue, ECS & Redshift?",
-        spoken: "Across AWS data platforms, huge savings come from converting CSVs to Parquet for Athena (cutting scanned bytes 90%+), disabling unnecessary Glue Bookmarks or right-sizing Glue G.1X DPUs with Auto Scaling instead of over-provisioning workers, moving OSRM distance matrices off pay-per-request Location APIs onto right-sized ECS Fargate containers, auto-pausing or resizing dev Redshift clusters off-hours, and transitioning aging S3 Raw logs via Lifecycle rules.",
-        intuition: [
-          "Connect every answer directly back to concrete engineering habits (Parquet, ECS OSRM, Glue Auto Scaling, S3 Lifecycle)."
-        ],
-        codeLang: "",
-        code: "",
-        trap: "Watch out: Always tag AWS jobs with Project and Env tags so cost spikes surface immediately in Cost Explorer."
-      },
-      {
-        id: "5.11",
+        id: "6.6",
         round: "r1",
         tier: "p1",
         tags: ["v6", "v6_grill"],
         mins: "4 min",
-        title: "Q77. v6 Grill: Exact Data Volume (GB), Row Counts, File Formats & Table Count in Project 1 vs Project 2?",
-        spoken: "In Project 1 (our 4-year pharma ETL & Redshift warehouse), total cumulative warehouse footprint is 100GB+ across 20+ core tables—spanning raw, staging, conformed history, and Snowflake reporting schemas. Daily incremental drops range from roughly 500 MB to 3 GB per batch across incoming CSV and JSON vendor feeds (~2 to 8 million rows daily), compressed roughly 4x into Snappy Parquet (128–256 MB chunks) in S3 Refined. In Project 2 (Sales Rep Route Optimization), monthly snapshots run smaller (~5 to 15 GB across Veeva call history, DT scores, and ~50K–100K HCP/hospital nodes), while hourly/incremental territory updates run under 50–200 MB—meaning the compute challenge is N-by-N road distance calculation on ECS OSRM and Glue PySpark joins rather than petabyte storage.",
+        title: "Q75. [Project 2] Why migrate road matrices from Amazon Location Service to OSRM Docker on Amazon ECS?",
+        spoken: "Initially we used Amazon Location Service for both address geocoding and doctor-pair route matrices. During monthly territory optimizations requiring thousands of address combinations per rep, Amazon Location's API throttling limits and per-matrix request pricing became a bottleneck. Keeping Location Service strictly for geocoding, we deployed open-source OSRM inside Docker containers on Amazon ECS Fargate with regional OpenStreetMap road graphs loaded in RAM—removing external API limits completely, cutting costs, and computing matrices inside milliseconds.",
         intuition: [
-          "<strong>Know Both Profiles Cold:</strong> Project 1 = <strong>Storage/Warehouse scale</strong> (100GB+, 20+ tables, 0.5–3 GB/day). Project 2 = <strong>Graph/Compute matrix scale</strong> (~5–15 GB monthly, <200 MB hourly updates)."
+          "Eliminated external API throttling + cut recurring AWS matrix request costs!"
         ],
         codeLang: "",
         code: "",
-        trap: "Never exaggerate petabytes on a 100GB+ resume—experienced interviewers spot unrealistic claims immediately; crisp GB & table numbers earn huge trust!"
+        trap: "How do you refresh OSM road updates? Periodically rebuild the regional OSRM graph image via CI and roll out a zero-downtime ECS replacement."
       },
       {
-        id: "5.12",
-        round: "r1",
-        tier: "p1",
-        tags: ["v6", "v6_grill"],
-        mins: "4 min",
-        title: "Q78. v6 Grill: What AWS Glue version, Worker Type (G.1X/G.2X), and DPU count did you use for your 100GB+ & daily jobs?",
-        spoken: "We ran AWS Glue 3.0 and upgraded newer pipelines to Glue 4.0 (Spark 3.3, Python 3) for built-in Adaptive Query Execution. For daily incremental jobs processing 1 to 3 GB, we configured G.1X workers (1 DPU = 4 vCPUs, 16 GB RAM each) with 5 to 10 workers and Glue Auto Scaling enabled, finishing reliably inside 4 to 8 minutes. For heavier 100GB+ backfill loads or multi-year historical joins, we scaled Auto Scaling up to 15–20 G.1X workers—or switched to G.2X (8 vCPUs, 32 GB RAM) strictly when wide shuffles spilled to disk.",
-        intuition: [
-          "<strong>Glue Worker Cheat Numbers:</strong> <code>G.1X</code> = 1 DPU (4 vCPU, 16 GB) | <code>G.2X</code> = 2 DPU (8 vCPU, 32 GB).",
-          "Highlight <strong>Glue Auto Scaling</strong> so idle workers release right after big stages!"
-        ],
-        codeLang: "",
-        code: "",
-        trap: "How did you verify you didn't over-allocate Glue DPUs? Checked Glue CloudWatch Driver/Executor CPU utilization & shuffle spill metrics!"
-      },
-      {
-        id: "5.13",
-        round: "r1",
-        tier: "p1",
-        tags: ["v6", "v6_grill"],
-        mins: "4 min",
-        title: "Q79. v6 Grill: In Project 1, why trigger Lambda Redshift COPY instead of having Glue write directly via JDBC?",
-        spoken: "Connecting Glue directly to Redshift via JDBC forces Spark executors to push inserts over limited database connections, stressing Redshift's leader node and making job retries messy if something breaks mid-load. Instead, Glue writes validated Snappy Parquet cleanly to S3 Refined first—giving analysts ad-hoc Athena access AND an immutable replayable layer. That S3 event triggers AWS Lambda using the Redshift Data API to issue a native Redshift COPY command, reading S3 files in parallel across all Redshift compute slices orders of magnitude faster without locking Glue DPUs waiting on warehouse execution.",
-        intuition: [
-          "<strong>Key phrase:</strong> &ldquo;Decoupled Lakehouse pattern: Glue stays stateless producing Parquet, Lambda triggers non-blocking Redshift parallel <code>COPY</code>.&rdquo;"
-        ],
-        codeLang: "",
-        code: "",
-        trap: "Follow-up: Doesn't Lambda time out at 15 mins if COPY takes longer? Not when using AWS Redshift Data API (execute_statement is async—Lambda finishes in <1 sec!)."
-      },
-      {
-        id: "5.14",
-        round: "r1",
-        tier: "p1",
-        tags: ["v6", "v6_grill"],
-        mins: "4 min",
-        title: "Q80. v6 Grill: How exactly did you achieve 20% runtime and AWS cost reduction on your resume?",
-        spoken: "Our ~20% AWS runtime and cost savings came from four targeted engineering changes rather than one magic switch: first, enabling Glue Auto Scaling with G.1X right-sizing and removing wasteful inferSchema=True passes cut DPU minutes significantly; second, partitioning and compacting S3 Refined into Snappy Parquet dropped Athena bytes scanned by over 90%; third, moving OSRM driving matrices from per-call AWS Location Matrix pricing onto right-sized in-VPC ECS containers cut third-party API spend; and fourth, enforcing S3 Lifecycle transitions (Raw -> Standard-IA/Glacier after retention) stopped paying hot-tier storage on aging dumps.",
-        intuition: [
-          "<strong>4 Quantifiable Levers:</strong> Glue Auto Scaling/schema + Athena Parquet pruning + OSRM ECS vs Location API + S3 Lifecycle."
-        ],
-        codeLang: "",
-        code: "",
-        trap: "Tie 20% cost directly to specific AWS billing lines (Glue DPU-hrs, Location API matrix calls, Athena TB scanned, S3 tiering)!"
-      },
-      {
-        id: "5.15",
+        id: "6.7",
         round: "r1",
         tier: "p1",
         tags: ["v6", "v6_grill"],
         mins: "5 min",
-        title: "Q81. v6 Grill: How do Veeva inputs, incremental/hourly EventBridge triggers, and Salesforce Territory Manager sync work in Project 2?",
-        spoken: "In Project 2, Veeva CRM and internal Redshift schemas supply pharma call history, HCP consent/email touches, Dynamic Targeting (DT) scores, and Opportunity priorities, alongside hospital and Territory Manager addresses. Every month EventBridge triggers a full baseline re-optimization; throughout the month incremental/hourly EventBridge jobs trigger ONLY when reps log schedule overrides or territory updates. Instead of recomputing all national territories every hour, Lambda fetches the changed territory IDs, computes updated OSRM sub-matrices on ECS + Glue PySpark transforms, passes them to our greedy optimizer, and syncs clean delta schedules to Salesforce Territory Manager via upsert keys to avoid duplicate meetings.",
+        title: "Q76. [Project 2] How do Veeva inputs, incremental/hourly EventBridge jobs & Salesforce TM sync stay safe?",
+        spoken: "Veeva feeds and Redshift schemas supply pharma call touches, HCP consent/email history, Dynamic Targeting (DT), and Opportunity tiers. Every month EventBridge recalculates all territories globally; throughout the month hourly/incremental runs process ONLY modified territory slices whenever reps submit overrides or schedule requests—enforcing state/lock checks so an hourly run never overlaps a monthly baseline job—and upsert cleanly into Salesforce Territory Manager via external composite keys so schedules never duplicate.",
         intuition: [
-          "<strong>Critical production detail:</strong> Hourly runs process <strong>changed territory slices only</strong> with status locks so overlapping runs never collide!"
+          "Hourly jobs scope to <strong>changed territory IDs only</strong> + use a lock flag against overlapping runs!"
         ],
         codeLang: "",
         code: "",
-        trap: "How did you prevent an hourly run colliding if a monthly run was still executing? Parameterized state/lock check (DynamoDB or control table flag) before starting optimization!"
+        trap: "Using upsert external keys in Salesforce prevents duplicate visit events cleanly!"
       },
       {
-        id: "5.16",
-        round: "r2",
-        tier: "p2",
+        id: "6.8",
+        round: "r1",
+        tier: "p1",
         tags: ["v6", "v6_grill"],
         mins: "4 min",
-        title: "Q82. v6 Grill: Did Tableau use Live connections or Extracts on Redshift Reporting, and how did dashboards stay fast?",
-        spoken: "For heavy multi-KPI executive Pharma dashboards sliced across 20+ tables, Tableau ran scheduled Extracts refreshed automatically right after our Conformed-to-Reporting stored procedures completed—giving business users instant sub-second visual filtering with zero warehouse load. For drill-down operational reports requiring near-fresh daily status, Tableau used Live connections aimed strictly at pre-aggregated Reporting layer Snowflake views backed by Redshift Short Query Acceleration (SQA), SORTKEY date pruning, and co-located DISTKEYs.",
+        title: "Q77. Resume Cost Proof: How exactly did you achieve 20% runtime & AWS cost reduction?",
+        spoken: "Our ~20% AWS runtime and cost savings came from four targeted optimizations: first, Glue 3.0/4.0 Auto Scaling with right-sized G.1X workers and explicit schemas instead of inferSchema=True; second, partitioning and compacting S3 Refined into Snappy Parquet cutting Athena scan costs by 90%+; third, migrating road matrix lookups off per-request Amazon Location Matrix APIs onto an in-VPC ECS Fargate OSRM container; and fourth, S3 Lifecycle rules moving aged Raw drops to Standard-IA and Glacier.",
         intuition: [
-          "Never point Tableau Live queries raw at un-aggregated Staging tables!"
+          "4 direct billing savings: Glue DPU-hrs + Athena TB scanned + Location API matrix calls + S3 Lifecycle storage!"
         ],
         codeLang: "",
         code: "",
-        trap: "How does Tableau know NOT to refresh an extract before Redshift ETL completes? Orchestrate extract refresh trigger after ETL success status (or buffer SLA window + data freshness check!)."
+        trap: "Always tie savings percentages directly to concrete AWS billing dimensions!"
+      },
+      {
+        id: "6.9",
+        round: "r1",
+        tier: "p1",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q78. How does Amazon Athena query S3 files directly while keeping costs near zero?",
+        spoken: "Amazon Athena is a serverless Trino/Presto engine querying S3 files directly via the Glue Data Catalog without managing servers or loading Redshift first. Because Athena bills $5 per TB scanned, converting JSON/CSV into Snappy-compressed columnar Parquet, partitioning folders by year/month/date filtered in WHERE, and avoiding SELECT * drops scanned data and cost by over 95%.",
+        intuition: [
+          "<code>$5 per TB scanned</code> &rarr; Columnar Parquet + Date Partitioning + No <code>SELECT *</code>."
+        ],
+        codeLang: "sql",
+        code: `SELECT doctor_id, SUM(amount) FROM refined_claims
+WHERE year = '2026' AND month = '12' GROUP BY doctor_id;`,
+        trap: "Discover new S3 date folders cleanly with MSCK REPAIR TABLE (or Glue Crawler / Partition Projection)."
+      },
+      {
+        id: "6.10",
+        round: "r1",
+        tier: "p1",
+        tags: ["v6", "v6_grill"],
+        mins: "4 min",
+        title: "Q79. AWS Glue Spec & Internals: Glue 3.0/4.0, Worker Types (G.1X/G.2X), Auto Scaling & Bookmarks.",
+        spoken: "We ran AWS Glue 3.0 and 4.0 (Spark 3.3+, Python 3) using G.1X workers (1 DPU = 4 vCPU, 16 GB RAM)—5 to 10 workers on daily 1–3 GB increments (~4–8 mins), scaling dynamically with Glue Auto Scaling up to 15–20 G.1X workers (or G.2X for heavy shuffle backfills). Glue Data Catalog shares table metadata seamlessly across Glue, Athena, and Redshift Spectrum. Inside scripts, we use DynamicFrames for messy raw resolution, convert via .toDF() for Spark Catalyst optimization, and pair transformation_ctx keys with Glue Job Bookmarks for incremental S3 state tracking.",
+        intuition: [
+          "<code>G.1X</code> (4 vCPU, 16 GB) vs <code>G.2X</code> (8 vCPU, 32 GB) + Glue Auto Scaling!"
+        ],
+        codeLang: "python",
+        code: `dyf = glueContext.create_dynamic_frame.from_catalog(database="raw", table_name="claims", transformation_ctx="src_claims")
+df = dyf.toDF()`,
+        trap: "Disable Glue Job Bookmarks cleanly if re-reading modified historical files under an existing S3 prefix!"
+      },
+      {
+        id: "6.11",
+        round: "r1",
+        tier: "p2",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q80. AWS Lambda vs AWS Glue — When do you choose each, and what are Lambda's hard limits?",
+        spoken: "AWS Lambda fits event-driven orchestration and lightweight transforms under a few hundred MB—like firing a Redshift Data API COPY trigger or REST API webhooks—within hard ceilings of 15 minutes runtime, 10 GB RAM, and 10 GB /tmp disk. For distributed multi-GB cleaning, schema enforcement, heavy joins, or Parquet compaction across S3, I always pick AWS Glue Spark.",
+        intuition: [
+          "Lambda ceiling: <strong>15 min</strong> timeout, <strong>10 GB RAM</strong>. Distributed multi-GB ETL &rarr; <strong>Glue</strong>."
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Never write multi-GB dataframe joins inside AWS Lambda Pandas!"
+      },
+      {
+        id: "6.12",
+        round: "r1",
+        tier: "p2",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q81. Amazon S3 Storage Classes, Lifecycle Policies & Small Parquet File Compaction.",
+        spoken: "Active Refined/Reporting datasets reside in S3 Standard; Raw landing drops transition via Lifecycle Policies to Standard-IA or Intelligent-Tiering after 30–60 days and Glacier Retrieval for long archival. Whenever small frequent micro-batches generate thousands of tiny 1 MB S3 files slowing Athena/Spark file listing, a scheduled Glue compaction job rewrites balanced 128–256 MB Parquet files via coalesce().",
+        intuition: [
+          "Target S3 Parquet file size: <strong>128 MB to 256 MB</strong>."
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Do not transition tiny <128 KB objects into Standard-IA—minimum 128 KB object billing increases cost!"
+      },
+      {
+        id: "6.13",
+        round: "r1",
+        tier: "p2",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q82. How do you design Monitoring, Alerting & Data Governance in AWS (CloudWatch, SNS, DLQ, IAM)?",
+        spoken: "Glue, Lambda, and ECS OSRM emit structured JSON logs (run_id, counts) to Amazon CloudWatch Logs. Metric Alarms + EventBridge notify our team instantly via Amazon SNS on SLA breaches or job crashes, while failed Lambda events route to SQS Dead Letter Queues for replay. For Governance we enforce IAM least-privilege roles, SSE-KMS encryption, Glue Catalog schemas, row-count reconciliation checks, and quarantine prefixes.",
+        intuition: [
+          "Reconcile <code>Raw count == Refined count + Quarantine count</code> on every batch!"
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Matches Accenture JD reliability + security governance verbatim!"
+      },
+      {
+        id: "6.14",
+        round: "r2",
+        tier: "p2",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q83. Scenario: Your production Glue or Redshift COPY job fails with Access Denied — How do you debug?",
+        spoken: "I check four layers systematically: confirm the executing IAM Role (Glue role or Redshift IAM_ROLE, NOT my user!) grants BOTH s3:ListBucket on bucket ARN and s3:GetObject/PutObject on bucket/*; check KMS Key Policy kms:Decrypt permissions if bucket uses SSE-KMS; inspect S3 Bucket Policies for explicit Denies or VPC endpoint locks; and trace exact AccessDenied events inside CloudTrail.",
+        intuition: [
+          "Classic bug: granting <code>bucket/*</code> GetObject while missing <code>bucket</code> ListBucket!"
+        ],
+        codeLang: "",
+        code: "",
+        trap: "For cross-account S3 reads, BOTH IAM Role policy AND destination Bucket Policy must grant access!"
+      },
+      {
+        id: "6.15",
+        round: "r1",
+        tier: "p3",
+        tags: ["v6"],
+        mins: "3 min",
+        title: "Q84. FinOps Bonus: Cloud cost guardrails across S3, Athena, Glue, ECS, Databricks & Redshift?",
+        spoken: "Use ephemeral Job Compute clusters (not All-Purpose) on Databricks, Glue G.1X Auto Scaling, Parquet partitioning for Athena, auto-scaling/on-demand ECS OSRM containers, Redshift WLM/pause-resume on non-prod clusters, and Cost Explorer resource tagging (Project, Env).",
+        intuition: [
+          "Always enforce Project/Env AWS tags to pinpoint cost anomalies fast!"
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Right-size non-prod dev Redshift & Databricks clusters aggressively!"
       }
     ]
   },
   {
     id: "devops",
-    week: "Topic 6 · 4 Questions",
-    title: "Docker, Amazon ECS, Git & CI/CD (Accenture JD + v6 Stack)",
-    goal: "Answer Accenture JD DevOps questions cleanly using your real Docker-on-ECS OSRM and GitHub Actions experience.",
-    tasks: [
-      {
-        id: "6.1",
-        round: "r1",
-        tier: "p2",
-        tags: ["v6"],
-        mins: "4 min",
-        title: "Q65. How do Docker Containers and Amazon ECS work, and how did you containerize OSRM in Project 2?",
-        spoken: "Docker packages application code, system binaries, dependencies, and runtime environment inside an immutable container image defined by a Dockerfile—eliminating 'works on my machine' differences across dev and prod. In my Sales Rep Route Optimization project, instead of managing EC2 servers manually, we packaged the OSRM C++ routing engine and regional road network files into a Docker image pushed to Amazon ECR and deployed on Amazon ECS Fargate. ECS manages container scheduling, health checks, auto-scaling behind an internal load balancer, and CloudWatch log streaming automatically.",
-        intuition: [
-          "<strong>Docker Image vs Container:</strong> Image = read-only blueprint/snapshot; Container = running live instance of that image.",
-          "<strong>ECS Fargate advantage:</strong> Serverless container runtime with zero EC2 patching!"
-        ],
-        codeLang: "text",
-        code: `Dockerfile -> docker build -> Push to Amazon ECR -> Amazon ECS Service runs OSRM Tasks -> Internal API Endpoint`,
-        trap: "Difference between ECS and Kubernetes (EKS)? ECS is AWS-native, zero control-plane fees, super simple for AWS pipelines; Kubernetes (EKS) adds multi-cloud orchestration & pods/helm at higher operational complexity."
-      },
-      {
-        id: "6.2",
-        round: "r1",
-        tier: "p2",
-        tags: ["v6"],
-        mins: "4 min",
-        title: "Q66. Explain CI/CD pipelines using GitHub Actions (or GitLab CI) for Data Engineering deployments.",
-        spoken: "CI/CD automates testing and safe deployment so manual zip-uploads never break production. Using GitHub Actions YAML workflows, whenever code hits a Pull Request against main, the CI job automatically runs Python syntax checks, pytest unit tests on sample DataFrames, SQL lint rules, and checksum validations—just like the SHA-256 verification CI checks I automated in my Hello App Store workflow and production repos. Once approved and merged into main, the CD stage deploys validated scripts cleanly to S3/Glue or updates container images cleanly without manual downtime.",
-        intuition: [
-          "<strong>CI (Continuous Integration):</strong> Automated lint + unit tests on every PR.",
-          "<strong>CD (Continuous Deployment):</strong> Automated artifact packaging & deployment upon merge."
-        ],
-        codeLang: "text",
-        code: `# .github/workflows/ci.yml flow:
-on: [pull_request] -> setup-python -> pytest unit tests -> flake8/lint
-on: push(main)    -> aws s3 cp glue_jobs/ s3://prod-scripts/ (or ECR build)`,
-        trap: "Never store AWS secret keys in YAML workflows—use GitHub OIDC role federation or Encrypted Repository Secrets!"
-      },
-      {
-        id: "6.3",
-        round: "r1",
-        tier: "p2",
-        tags: ["v6"],
-        mins: "3 min",
-        title: "Q67. Explain your Git branching strategy, Pull Requests, and git merge vs git rebase.",
-        spoken: "We follow a clean feature-branch Git workflow: main always stays deployable production code. Developers cut short-lived feature/ or fix/ branches off main, push small focused commits, and open Pull Requests requiring at least one peer review and passing CI tests before merging. On git merge vs git rebase: git merge joins branch histories with a merge commit preserving exact branching timestamps, whereas git rebase replays your feature commits cleanly on top of the latest main creating a linear commit history—great for keeping local feature branches clean before raising a PR, though we never rebase shared public branches.",
-        intuition: [
-          "<strong>Golden Rule:</strong> Never <code>git push --force</code> or rebase shared branches other teammates already pulled!"
-        ],
-        codeLang: "",
-        code: "",
-        trap: "What if a hotfix breaks prod after merge? Use git revert <commit> safely (creates a counter-commit without rewriting shared history!)."
-      },
-      {
-        id: "6.4",
-        round: "r1",
-        tier: "p3",
-        tags: ["v6"],
-        mins: "3 min",
-        title: "Q68. Bonus Service-Based Consulting: Agile Sprint workflow & handling changing stakeholder requirements?",
-        spoken: "We work in 2-week Agile Scrum sprints tracked via Jira—breaking epics like route optimization or table migrations into small testable stories with clear acceptance criteria and definition of done. If pharma business stakeholders request last-minute schema or logic changes mid-sprint, I assess impact on existing sprint SLAs first: if small and additive I keep schemas backward-compatible (e.g., nullable columns); if large, I communicate trade-offs transparently with the Product Owner to prioritize or schedule cleanly into the next sprint without risking production stability.",
-        intuition: [
-          "Service-based managers (Accenture/Infosys) love candidates who balance flexibility with protecting sprint SLA & prod stability!"
-        ],
-        codeLang: "",
-        code: "",
-        trap: "Never silently absorb massive unestimated scope without flagging timeline impact to your lead/PO."
-      }
-    ]
-  },
-  {
-    id: "kafka",
-    week: "Topic 7 · 2 Questions",
-    title: "Apache Kafka Basics (Accenture JD Good-to-Have)",
-    goal: "Crystal-clear Kafka fundamentals (Brokers, Topics, Partitions, Offsets, Consumer Groups, Ordering) without overclaiming.",
+    week: "Topic 7 · 4 Questions (Q85–Q88)",
+    title: "Docker, Amazon ECS, Git & CI/CD (Accenture JD + v6)",
+    goal: "Defend Accenture's DevOps skill requirement using your real Docker-on-ECS OSRM and GitHub Actions / CodePipeline work.",
     tasks: [
       {
         id: "7.1",
         round: "r1",
         tier: "p2",
         tags: ["v6"],
-        diagram: "kafka_arch",
         mins: "4 min",
-        title: "Q69. Explain Apache Kafka basics: Broker, Topic, Partition, Offset, Producer, and Consumer Group.",
-        spoken: "Apache Kafka is a distributed event-streaming platform decoupling producers from consumers reliably at scale. Events go into named feeds called Topics, split into ordered append-only Partitions distributed across Kafka Broker servers. Each record inside a Partition carries a sequential integer ID called an Offset. Producers publish records—optionally passing a partition key—while Consumers scale cleanly via Consumer Groups, where each Partition can be consumed by strictly one Consumer instance inside a given group.",
+        title: "Q85. How do Docker Containers and Amazon ECS work, and how did you deploy OSRM in Project 2?",
+        spoken: "Docker bundles code, dependencies, and OS binaries into a portable container image defined by a Dockerfile so dev and prod behave identically. In Project 2, instead of managing raw EC2 boxes, we built a Docker image embedding OSRM + regional OpenStreetMap graphs, pushed it to Amazon ECR, and ran it serverless on Amazon ECS Fargate with internal load balancing, health checks, and CloudWatch log streaming.",
         intuition: [
-          "<strong>Scaling Rule:</strong> 4 Partitions + 5 Consumers inside 1 Consumer Group leaves <strong>1 Consumer completely idle</strong>!"
+          "Image = read-only snapshot; Container = running live process; ECS Fargate = zero-server AWS orchestration."
         ],
         codeLang: "text",
-        code: `Topic ("rx_events", 3 Partitions):
-  P0 [0][1][2] -> Consumer 1 (Group Analytics)
-  P1 [0][1]    -> Consumer 2 (Group Analytics)
-  P2 [0][1][2] -> Consumer 3 (Group Analytics)`,
-        trap: "How do two independent services (e.g., Billing + Analytics) both read every message? Put them in TWO different Consumer Groups!"
+        code: `Dockerfile -> docker build -> Amazon ECR -> ECS Fargate Service (OSRM API)`,
+        trap: "ECS vs EKS? ECS is AWS-native with zero control-plane cost and quick pipeline setup; EKS brings Kubernetes multi-cloud portability with extra management overhead."
       },
       {
         id: "7.2",
         round: "r1",
-        tier: "p3",
+        tier: "p2",
         tags: ["v6"],
         mins: "4 min",
-        title: "Q70. How does Kafka guarantee message ordering, replication durability & manage consumer lag?",
-        spoken: "Kafka guarantees strict message ordering ONLY within a single Partition—not across a multi-partition Topic globally. So if events for a given doctor_id or order_id must arrive strictly in sequence, the Producer uses that ID as the partition key so identical keys always hash into the same Partition. Durability uses Partition Replication across Brokers (Replication Factor 3 with In-Sync Replicas / ISR) plus acks=all, while messages remain retained on disk for configured windows like 7 days regardless of consumption. If consumer lag rises, we increase partitions/consumers up to partition count or optimize downstream batch writes.",
+        title: "Q86. Explain CI/CD pipelines with GitHub Actions & AWS CodePipeline for Data Engineering.",
+        spoken: "CI/CD automates quality gates and safe promotions so manual uploads never break production. On Pull Requests, GitHub Actions YAML workflows run Python syntax validation, pytest unit tests, SQL lint checks, and SHA-256 verification (like my Hello App Store sync pipeline); upon merge to main, AWS CodePipeline / GitHub Actions packages and deploys verified ETL scripts to S3/Glue and ECS images cleanly.",
         intuition: [
-          "<strong>Per-Partition Ordering</strong> (via Partition Key) + <strong>Replication Factor / ISR / acks=all</strong> = Zero data loss."
+          "Never embed static AWS Access Keys in CI configs—use OIDC role federation or Encrypted Secrets!"
+        ],
+        codeLang: "text",
+        code: `on: [pull_request] -> pytest unit tests + SQL lint
+on: push(main)    -> AWS CodePipeline / Actions deploys scripts -> Prod S3/ECR`,
+        trap: "Distinguish CI (automated test on PR) vs CD (automated artifact deployment on merge)."
+      },
+      {
+        id: "7.3",
+        round: "r1",
+        tier: "p2",
+        tags: ["v6"],
+        mins: "3 min",
+        title: "Q87. Explain Git branching strategy, Pull Requests, and git merge vs git rebase.",
+        spoken: "Main always stays deployable production code. Engineers work on short-lived feature/ or bugfix/ branches, open Pull Requests requiring CI passes and peer review, and merge cleanly. git merge retains explicit branching history via merge commits, whereas git rebase replays commits neatly atop latest main for a linear commit log—useful locally before opening a PR, never on shared main branches.",
+        intuition: [
+          "Golden rule: Never force-push or rebase shared public branches!"
         ],
         codeLang: "",
         code: "",
-        trap: "Does Kafka erase a message once read? No—retention keeps logs on disk until the retention time/size limit expires!"
+        trap: "If a merged PR breaks prod, roll back safely with git revert <commit>!"
+      },
+      {
+        id: "7.4",
+        round: "r1",
+        tier: "p3",
+        tags: ["v6"],
+        mins: "3 min",
+        title: "Q88. Service-Based Consulting: Agile Scrum Sprints (Jira) & Handling Changing Requirements?",
+        spoken: "At TCS we run 2-week Jira Scrum sprints splitting data pipelines into tested stories with strict Definition of Done. If stakeholders request schema changes mid-sprint, I check backward compatibility and SLA risk first: minor nullable additions fit cleanly, whereas major scope shifts are surfaced with impact tradeoffs to leads/PO to re-prioritize transparently without breaking prod stability.",
+        intuition: [
+          "Accenture consulting leads value clear SLA tradeoffs over blind yes-saying that crashes Friday prod!"
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Always confirm regression impact on downstream Tableau dashboards when altering schemas!"
+      }
+    ]
+  },
+  {
+    id: "kafka",
+    week: "Topic 8 · 3 Questions (Q89–Q91)",
+    title: "Apache Kafka Basics (Accenture JD Good-to-Have)",
+    goal: "Complete Kafka fundamentals: Architecture -> Delivery Guarantees & DLQ -> Ordering & Consumer Lag.",
+    tasks: [
+      {
+        id: "8.1",
+        round: "r1",
+        tier: "p2",
+        tags: ["v6"],
+        diagram: "kafka_arch",
+        mins: "4 min",
+        title: "Q89. Explain Apache Kafka basics: Broker, Topic, Partition, Offset, Producer & Consumer Group.",
+        spoken: "Apache Kafka is a distributed, fault-tolerant event streaming platform decoupling producers from consumers. Producers publish records into named feeds called Topics split across append-only ordered Partitions hosted on Brokers, where every message receives an immutable sequential Offset. Consumers subscribe inside a Consumer Group, and Kafka assigns each Partition strictly to one Consumer inside a group for parallel throughput.",
+        intuition: [
+          "1 Partition &rarr; max 1 Consumer per Group (4 partitions + 5 consumers = <strong>1 idle consumer</strong>)!"
+        ],
+        codeLang: "text",
+        code: `Topic ("rx_events", 3 Partitions):
+  P0 [0][1][2] -> Consumer 1 (Group A)
+  P1 [0][1]    -> Consumer 2 (Group A)
+  P2 [0][1][2] -> Consumer 3 (Group A)`,
+        trap: "Put Audit and Analytics in TWO distinct Consumer Groups so both read all events independently!"
+      },
+      {
+        id: "8.2",
+        round: "r1",
+        tier: "p2",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q90. Kafka Delivery Guarantees (At-Most-Once, At-Least-Once, Exactly-Once) & Dead Letter Queues?",
+        spoken: "Three delivery semantics exist in Kafka: At-Most-Once commits offsets before processing—zero duplicates, but crashes can lose messages. At-Least-Once (most common default) commits offsets AFTER processing cleanly—zero data loss, though retries after a crash can redeliver a message requiring idempotent target upserts. Exactly-Once combines idempotent Producers (enable.idempotence=true) and transactional commits for atomic stream processing. And when poisoned/corrupt messages block consumers repeatedly, we route bad payloads to a separate Dead Letter Queue (DLQ) topic rather than halting the entire pipeline.",
+        intuition: [
+          "Default real-world combo: <strong>At-Least-Once + Idempotent Delta/Redshift Upsert + DLQ for poison records</strong>!"
+        ],
+        codeLang: "",
+        code: "",
+        trap: "What happens without a DLQ when one malformed JSON hits a consumer? The consumer crash-loops infinitely on the same offset!"
+      },
+      {
+        id: "8.3",
+        round: "r1",
+        tier: "p3",
+        tags: ["v6"],
+        mins: "4 min",
+        title: "Q91. How does Kafka guarantee Message Ordering, Replication Durability & Manage Consumer Lag?",
+        spoken: "Kafka guarantees strict ordering ONLY within a single Partition—so passing entity keys like doctor_id or order_id ensures related events hash into the same Partition in order. Durability uses Replication Factor = 3 across Brokers with In-Sync Replicas (ISR) and acks=all while retaining logs on disk for 7 days. If Consumer Lag grows, scale consumer workers up to Partition count or tune batch size.",
+        intuition: [
+          "Ordering = Per-Partition via key; Retention = time/size based (consumers replay offsets anytime!)."
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Does Kafka erase a record once consumed? No—retention deletes based on configured TTL/size!"
       }
     ]
   },
   {
     id: "behavioral",
-    week: "Topic 8 · 7 Questions",
-    title: "Behavioral, STAR Stories, TCS SLAs & Hello App Store",
-    goal: "Your 90s TCS Intro, ServiceNow/KT Leadership, Hello App Store Sync/SHA-256 grill, and HR Immediate Joiner script (100% v6).",
+    week: "Topic 9 · 7 Questions (Q92–Q98)",
+    title: "Behavioral, STAR, TCS SLAs & Hello App Store (v6)",
+    goal: "Your 90s TCS Intro, STAR Challenges, ServiceNow SLAs, Mentoring/KT, Hello App Store Rest/SHA-256, & Immediate Joiner HR.",
     tasks: [
       {
-        id: "8.1",
+        id: "9.1",
         round: "r1",
         tier: "p1",
-        tags: ["v6"],
+        tags: ["v6", "v6_grill"],
         mins: "5 min",
-        title: "Q71. Tell me about yourself and walk me through your 5+ years at TCS.",
-        spoken: "I am Lakhbeer Shah, a Databricks Certified Data Engineer with 5+ years at Tata Consultancy Services (TCS) designing cloud ETL/ELT pipelines, S3/Parquet lakes, and data warehouses on AWS, Python, SQL/PL-SQL, and PySpark. Across our pharma accounts, I spent 4 years architecting an event-driven ingestion platform across S3, AWS Glue, Athena, Lambda COPY, and a 3-tier Redshift Medallion warehouse in Snowflake Schema powering Tableau—cutting SQL query runtimes by 70% on 100GB+ datasets and trimming AWS costs by 20%. More recently I built a Sales Rep Route Optimization pipeline integrating Redshift, Veeva feeds, OSRM on Amazon ECS, and Salesforce, alongside migrating Product Metrics workflows into Databricks Workflows. As an immediate joiner, I am ready to deliver large enterprise cloud data solutions at Accenture.",
+        title: "Q92. Tell me about yourself and walk me through your 5+ years at TCS.",
+        spoken: "I am Lakhbeer Shah, a Databricks Certified Data Engineer with 5+ years at Tata Consultancy Services (TCS) designing cloud ETL/ELT pipelines, S3/Parquet lakes, and warehouses on AWS, Python, SQL/PL-SQL, and PySpark. Across our pharma accounts, I spent 4 years architecting an event-driven ingestion platform across S3, AWS Glue, Athena, Lambda COPY, and a 3-tier Redshift Medallion warehouse in Snowflake Schema powering Tableau—cutting SQL query runtimes by 70% on 100GB+ datasets and trimming AWS costs by 20%. More recently I built a Sales Rep Route Optimization pipeline integrating Redshift, Veeva feeds, OSRM on Amazon ECS, and Salesforce, alongside migrating Product Metrics into Databricks Workflows. As an immediate joiner, I am excited to deliver enterprise cloud data solutions at Accenture.",
         intuition: [
-          "<strong>4 Clear Beats (~75 sec):</strong> TCS 5+ YOE + Databricks Cert &rarr; Project 1 (70% tuning, 100GB+) &rarr; Project 2 (OSRM ECS + Databricks) &rarr; Immediate Joiner for Accenture."
+          "<strong>4 Clear Beats (~75s):</strong> TCS 5+ YOE + Databricks Cert &rarr; Project 1 (70% tuning, 100GB+) &rarr; Project 2 (OSRM ECS + Databricks) &rarr; Immediate Joiner."
         ],
         codeLang: "",
         code: "",
-        trap: "Keep every metric and tool grounded strictly in Resume v6!"
+        trap: "Keep every tool & number strictly matching Resume v6!"
       },
       {
-        id: "8.2",
+        id: "9.2",
         round: "r1",
         tier: "p1",
         tags: ["v6"],
         mins: "4 min",
-        title: "Q72. Tell me about a tough technical challenge or architecture decision using the STAR method.",
-        spoken: "Situation: Our Product Metrics pipeline ran on AWS Step Functions polling external sources, and when source tables moved to Databricks Lakehouse, pulling multi-GB increments back hit API payload limits and brittle retry failures. Task: I needed to fix SLA reliability cleanly while reducing maintenance overhead. Action: I benchmarked cross-cloud pull vs native execution, proposed moving workflows directly into Databricks Workflows, refactored steps into modular tasks, added automated retries, and unified job logging. Result: Cross-API limit failures dropped completely, pipelines hit SLAs consistently, and debugging became centralized.",
+        title: "Q93. Tell me about a tough technical challenge or architecture decision (STAR Method).",
+        spoken: "Situation: Our Product Metrics pipeline ran on AWS Step Functions polling external sources; once source tables moved to Databricks Lakehouse, pulling multi-GB increments back hit API payload limits and brittle retries. Task: I needed reliable SLA delivery without brittle polling glue. Action: I evaluated cross-cloud pull vs native compute, led moving workflows directly into Databricks Workflows, modularized tasks with retries and unified logging. Result: Cross-API limit failures disappeared, SLAs held consistently, and troubleshooting centralized.",
         intuition: [
-          "<strong>3 Ready STAR Examples:</strong> (1) Step Functions &rarr; Databricks Workflows, (2) Location Service &rarr; OSRM on ECS Docker, (3) 70% SQL optimization on 100GB+ tables."
+          "<strong>3 Ready STARs:</strong> Step Functions &rarr; Databricks Workflows | Location Service &rarr; OSRM ECS | 70% SQL Tuning on 100GB+."
         ],
         codeLang: "",
         code: "",
-        trap: "Keep Situation + Task under 20 seconds so Action + Measurable Result shine!"
+        trap: "Keep Situation + Task crisp (<20s) so Action + Impact shine!"
       },
       {
-        id: "8.3",
+        id: "9.3",
+        round: "r1",
+        tier: "p1",
+        tags: ["v6", "v6_grill"],
+        mins: "4 min",
+        title: "Q94. v6 Grill: Explain your ServiceNow SLA ownership, KT onboarding docs & Jira Agile delivery at TCS?",
+        spoken: "At TCS our pharma warehouse ran under tight ServiceNow SLAs so Tableau reports stayed ready before US/EU business opens. When P1/P2 ServiceNow incidents fired from schema drift, delayed vendor drops, or Redshift lock contention, I triaged CloudWatch Logs and Redshift STL/SVL lock views to apply fixes and clean idempotent reruns inside SLA windows. I also authored onboarding docs and led KT sessions alongside Jira sprint ceremonies so junior engineers adopted SQL/Glue review standards quickly.",
+        intuition: [
+          "Defends 3 resume leadership bullets at once: <strong>ServiceNow SLAs</strong>, <strong>KT &amp; Mentoring</strong>, <strong>Jira Agile</strong>."
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Always mention concrete debugging views (CloudWatch Logs + Redshift STV_LOCKS / STL_ERROR)!"
+      },
+      {
+        id: "9.4",
         round: "r1",
         tier: "p2",
         tags: ["v6"],
         mins: "4 min",
-        title: "Q73. Walk me through your personal open-source project: Hello App Store (CleanYourTV base).",
-        spoken: "Hello App Store is my open-source distribution platform (lakhbeershah.github.io/hello-app-store) hosting 8 lightweight apps built on my CleanYourTV base across Android TV, tablets, and phones. It runs a scheduled Python and GitHub Actions REST API pipeline that fetches release metadata, validates SHA-256 binary checksums automatically, and syncs clean JSON feeds to GitHub Pages with zero ads or tracking. I also added an ultra-low-latency persistent wireless phone-to-TV remote control accessible via QR code and direct install link.",
+        title: "Q95. How did you mentor junior engineers & communicate architecture to non-technical stakeholders?",
+        spoken: "I mentor junior engineers through SQL and Glue PySpark PR reviews—catching non-sargable dates, unguarded NULLs, duplicate reloads, and missing Redshift DISTKEYs via EXPLAIN plans. With non-technical pharma commercial stakeholders, I translate pipeline architecture directly into business results—like showing how hourly OSRM re-optimization fits higher-priority doctor visits inside sales rep driving hours.",
         intuition: [
-          "Highlights real engineering curiosity: Python, GitHub Actions CI, REST APIs, SHA-256 security integrity, low-latency socket networking."
+          "Directly answers Accenture JD leadership line!"
         ],
         codeLang: "",
         code: "",
-        trap: "Keep pitch crisp (~40 sec) and transition smoothly back to your cloud Data Engineering experience."
+        trap: "Always name 2 specific review defects caught cleanly!"
       },
       {
-        id: "8.4",
+        id: "9.5",
         round: "r1",
         tier: "p2",
         tags: ["v6"],
         mins: "4 min",
-        title: "Q74. How did you mentor junior engineers & explain complex architecture to non-technical stakeholders?",
-        spoken: "With 5+ years of experience, I regularly conduct PR reviews for junior engineers across SQL and Glue PySpark—catching non-sargable date filters, unguarded NULLs, duplicate-prone full reloads, and missing Redshift DISTKEY alignments by walking through live EXPLAIN plans together. With non-technical pharma sales managers and business stakeholders, I skip infrastructure jargon and speak in business outcomes—showing how switching to daily OSRM route re-optimization inside Salesforce schedules higher-priority doctor calls within realistic driving hours.",
+        title: "Q96. Walk me through your personal project: Hello App Store (CleanYourTV base, 8 apps, QR Remote).",
+        spoken: "Hello App Store is my open-source distribution platform (lakhbeershah.github.io/hello-app-store) hosting 8 lightweight apps built on my CleanYourTV base across Android TV, tablets, and phones with zero ads or tracking. Users install directly via browser link or QR code, and it pairs phones cleanly with TVs over an ultra-low-latency persistent wireless socket remote.",
         intuition: [
-          "Directly answers Accenture JD leadership line: 'Coach junior team members & communicate to non-technical stakeholders'."
+          "Shows real product engineering pride & ownership outside daily work (~35s crisp pitch)!"
         ],
         codeLang: "",
         code: "",
-        trap: "Always name concrete review points (EXPLAIN plans, sargable predicates, NULL handling)—never vague claims!"
+        trap: "Keep focus clean (~40s) then steer conversation smoothly back to cloud Data Engineering."
       },
       {
-        id: "8.5",
+        id: "9.6",
+        round: "r1",
+        tier: "p2",
+        tags: ["v6", "v6_grill"],
+        mins: "4 min",
+        title: "Q97. v6 Grill: How does Hello App Store's Python + GitHub Actions REST API & SHA-256 sync work cleanly?",
+        spoken: "Instead of paying for a cloud backend database, I built a GitOps catalog pipeline: a scheduled GitHub Actions cron workflow executes a Python script calling upstream GitHub REST APIs across all 8 app repos, inspects release metadata, validates binary APK SHA-256 checksums for integrity, generates a clean apps.json manifest, and syncs to GitHub Pages—essentially a lightweight serverless JSON ETL pipeline with automated quality gating.",
+        intuition: [
+          "Frames a personal app store cleanly as an automated REST API + SHA-256 data-quality GitOps pipeline!"
+        ],
+        codeLang: "",
+        code: "",
+        trap: "Why SHA-256 verification? Prevents corrupted or tampered binaries from syncing automatically."
+      },
+      {
+        id: "9.7",
         round: "r1",
         tier: "p3",
         tags: ["v6"],
         mins: "3 min",
-        title: "Q75. HR Questions: Immediate Joiner status, TCS transition, PDM University BGV & relocation?",
-        spoken: "After 5+ strong years as a Systems Engineer at TCS owning end-to-end pharma data pipelines, Redshift warehousing, and cloud tuning, I am switching to take on broader multi-client Data Architecture and PySpark consulting challenges at Accenture. I hold full-time 16-year academic credentials (B.Tech CSE, PDM University Delhi NCR, 2017–2021) alongside Databricks Certified Data Engineer Associate (2026) and Salesforce AI Associate (2024). I am currently an Immediate Joiner based in Delhi and open to relocate cleanly.",
+        title: "Q98. HR Questions: Immediate Joiner, TCS switch rationale, PDM University 16-Yr BGV & relocation?",
+        spoken: "After 5+ rewarding years at TCS owning end-to-end pharma pipelines, Redshift warehousing, and AWS optimization, I am switching for multi-client enterprise Databricks & Spark consulting scale at Accenture. I meet 16-year full-time academic verification (B.Tech CSE, PDM University Delhi NCR, 2017–2021) alongside Databricks Certified DE Associate (2026) and Salesforce AI Associate (2024). I am currently an Immediate Joiner based in Delhi and open to relocate.",
         intuition: [
-          "Highlights exact v6 facts: Immediate Joiner, B.Tech CSE PDM University (Full-Time 16 yrs), Open to Relocate!"
+          "Confirm exact v6 facts: Immediate Joiner, Full-Time 16-yr B.Tech PDM University, Open to Relocate."
         ],
         codeLang: "",
         code: "",
-        trap: "Share expected compensation ranges calmly as market-aligned for 5+ YOE AWS/PySpark/Databricks Certified Data Engineers."
-      },
-      {
-        id: "8.6",
-        round: "r1",
-        tier: "p1",
-        tags: ["v6", "v6_grill"],
-        mins: "4 min",
-        title: "Q83. v6 Grill: Explain your ServiceNow SLA ownership, KT onboarding docs, and Jira Agile work at TCS?",
-        spoken: "At TCS our production pharma warehouse operated under strict ServiceNow SLAs so Tableau reports stayed ready before US/EU business hours. When P1/P2 ServiceNow incident tickets alerted on upstream schema drift, delayed vendor S3 drops, or transient Redshift lock contention, I led rapid triage across CloudWatch Logs and Redshift STL/SVL tables to apply root fixes—updating runbooks and idempotent replay steps to resolve incidents well inside SLA. I also created onboarding documentation and ran Knowledge Transfer (KT) sessions alongside Jira sprint planning so new junior engineers ramped smoothly on SQL and Glue PR standards.",
-        intuition: [
-          "Directly defends 3 resume bullets simultaneously: <strong>ServiceNow SLAs</strong>, <strong>Mentoring &amp; KT</strong>, and <strong>Jira/Agile delivery</strong>!"
-        ],
-        codeLang: "",
-        code: "",
-        trap: "Give concrete ticket triage steps (CloudWatch Logs -> S3/Glue check -> Redshift STV_LOCKS -> safe idempotent rerun), never vague stories."
-      },
-      {
-        id: "8.7",
-        round: "r1",
-        tier: "p2",
-        tags: ["v6", "v6_grill"],
-        mins: "4 min",
-        title: "Q84. v6 Grill: How does Hello App Store's Python + GitHub Actions REST API & SHA-256 sync work cleanly without a backend DB?",
-        spoken: "Instead of paying for cloud backend servers, I designed a zero-cost GitOps catalog pipeline: a scheduled GitHub Actions cron workflow executes a Python script querying upstream GitHub REST APIs for all 8 lightweight CleanYourTV/utility repos, downloads release metadata, verifies APK SHA-256 checksums to prevent tampered or broken binaries, regenerates a consolidated apps.json manifest, and commits updates cleanly back to GitHub Pages—acting like a lightweight serverless ETL pipeline with built-in data-integrity verification.",
-        intuition: [
-          "Framing Hello App Store as a <strong>serverless GitOps JSON ETL pipeline with SHA-256 data quality validation</strong> connects a hobby project directly back to Data Engineering craft!"
-        ],
-        codeLang: "",
-        code: "",
-        trap: "Why SHA-256 verification? Ensures integrity & prevents corrupted downloads during automated sync."
+        trap: "Share expected compensation ranges calmly as market-aligned for 5+ YOE AWS/Databricks DEs."
       }
     ]
   }
@@ -594,9 +589,9 @@ window.V6_QUICK_SPECS = [
   { label: "Role & Company", value: "TCS Systems Engineer (Oct 2021–Present · 5+ YOE) · Immediate Joiner" },
   { label: "Data Scale", value: "100GB+ pharma datasets · 20+ tables · ~0.5–3 GB daily incremental" },
   { label: "Redshift Specs", value: "PG 8.0.2 engine · RA3 (ra3.xlplus, 2–4 nodes) · WLM + SQA · DISTKEY/SORTKEY" },
+  { label: "Databricks & Unity", value: "Databricks DE Assoc (2026) · Unity Catalog (3-level) · Delta ACID · Auto Loader" },
   { label: "Glue & ECS", value: "Glue 3.0/4.0 · G.1X (5–10 daily, up to 20 Auto Scale) · ECS OSRM Docker" },
-  { label: "Top Metrics", value: "70% faster SQL queries · 20% runtime/AWS cost cut · Databricks Workflows" },
-  { label: "Certs & Degree", value: "Databricks DE Assoc (2026) · Salesforce AI (2024) · B.Tech PDM Univ (Full-Time)" }
+  { label: "Top Metrics & Edu", value: "70% SQL Tuning · 20% Cost Savings · B.Tech PDM Univ (Full-Time 16 Yrs)" }
 ];
 
 window.V6_STORIES = [
@@ -626,11 +621,11 @@ window.V6_STORIES = [
     ]
   },
   {
-    title: "Story 4: AWS Step Functions -> Databricks Workflows & 20% Cost Optimization",
-    meta: "Databricks Certified DE Associate (2026) · Workflows · PySpark · FinOps · CodePipeline / GitHub Actions",
+    title: "Story 4: Databricks Workflows Migration, Unity Catalog & 20% Cost Savings",
+    meta: "Databricks Certified DE Associate (2026) · Workflows · Unity Catalog · Delta Lake · Auto Loader",
     points: [
-      "Migration: Moved high-volume Product Metrics orchestration from AWS Step Functions into Databricks Workflows, co-locating compute near source tables to remove cross-API limits & unify logs.",
-      "20% Cost Savings: Glue G.1X Auto Scaling + Parquet Athena scans + ECS OSRM container routing + S3 Lifecycle policies."
+      "Migration: Moved high-volume Product Metrics orchestration from AWS Step Functions into Databricks Workflows, co-locating compute near source tables with Job Compute, Photon & Secret Scopes.",
+      "Governance & Cost: Unity Catalog 3-level namespace + Storage Credentials + Glue G.1X Auto Scaling + Parquet Athena scans + ECS OSRM + S3 Lifecycle delivered 20% runtime/cost reduction."
     ]
   },
   {
