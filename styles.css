@@ -429,6 +429,26 @@ body.dark .pill.active { color: #071426; }
 .b-v6 { background: var(--emerald-soft); color: var(--emerald); }
 .b-day { background: var(--amber-soft); color: var(--amber); }
 .b-time { background: var(--surface-2); color: var(--text-dim); border: 1px solid var(--border); }
+.b-p1 { background: #fef2f2; color: #dc2626; border: 1px solid rgba(220, 38, 38, 0.25); }
+.b-p2 { background: #eff6ff; color: #1d4ed8; border: 1px solid rgba(29, 78, 216, 0.25); }
+.b-p3 { background: var(--surface-2); color: var(--text-dim); border: 1px solid var(--border); }
+body.dark .b-p1 { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+body.dark .b-p2 { background: rgba(59, 130, 246, 0.16); color: #93c5fd; }
+
+.diagram-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 11px;
+  overflow-x: auto;
+}
+.diagram-box svg {
+  display: block;
+  width: 100%;
+  min-width: 300px;
+  height: auto;
+}
 
 .task-title { margin: 0; font-size: 0.96rem; font-weight: 700; line-height: 1.38; }
 .toggle-arrow {
@@ -522,18 +542,26 @@ pre {
 }
 .task-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
-/* INSTAGRAM FULL-SCREEN REELS MODE */
+/* INSTAGRAM FULL-SCREEN SWIPE MODE (Unified Vertical Page inside Today) */
 .reels-shell {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 118px);
-  max-width: 560px;
+  height: calc(100dvh - 135px);
+  max-width: 680px;
   margin: 0 auto;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 18px;
   overflow: hidden;
   box-shadow: var(--shadow);
+}
+.today-compact-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 .reels-top-stories {
   display: flex;
@@ -847,16 +875,19 @@ select {
   }
   .roadmap-grid { display: block; }
 
-  /* Full-screen Instagram Reels viewport on phone! */
+  /* Full-screen Today Swipe viewport on phone — slim compact header + full scrollable slide! */
+  .today-header-card { padding: 10px 12px; margin-bottom: 8px; }
+  .today-header-card.swipe-compact h2 { font-size: 1rem; margin: 0; }
+  .today-header-card.swipe-compact .muted { display: none; }
   .reels-shell {
-    height: calc(100dvh - 144px);
+    height: calc(100dvh - 205px);
+    min-height: 430px;
     border-radius: 14px;
     max-width: 100%;
   }
-  .reel-slide { padding: 10px 12px 8px; }
-  .reel-title { font-size: 0.96rem; margin-bottom: 6px; padding-right: 42px; }
-  .reel-seg-tabs { margin-bottom: 7px; padding-right: 42px; }
-  .reel-stage { padding-right: 44px; }
+  .reel-slide { padding: 10px 10px 8px; }
+  .reel-title { font-size: 0.96rem; margin-bottom: 8px; padding-right: 42px; }
+  .reel-stage { padding-right: 44px; padding-bottom: 12px; overscroll-behavior-y: auto; }
   .reel-rail { right: 8px; bottom: 38px; gap: 6px; }
   .rail-btn { width: 36px; height: 36px; font-size: 0.92rem; }
   .rail-label { font-size: 0.62rem; margin-top: -4px; }

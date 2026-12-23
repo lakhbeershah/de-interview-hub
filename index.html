@@ -26,12 +26,12 @@
           <span id="delayAlertText">Day 1 · On Track</span>
         </button>
         <div class="overall-pill" title="Overall sub-task completion">
-          <span class="progress-ring-text"><strong id="doneCount">0</strong>/<span id="totalCount">56</span></span>
+          <span class="progress-ring-text"><strong id="doneCount">0</strong>/<span id="totalCount">75</span></span>
           <div class="mini-bar"><div class="mini-bar-fill" id="overallFill"></div></div>
           <span id="overallPct" class="pct-label">0%</span>
         </div>
-        <button class="btn icon-btn" id="reelsToggleBtn" type="button" title="Switch between Full-Screen Reels Mode and Classic List">📱 Reels</button>
-        <button class="btn icon-btn" id="themeToggle" type="button" title="Toggle Dark / Light Mode">🌙</button>
+        <button class="btn icon-btn" id="todaySwipeToggleBtn" type="button" title="Toggle Full-Screen Swipe View for Today">📱 Swipe: ON</button>
+        <button class="btn icon-btn" id="themeToggle" type="button" title="Toggle Dark / Light Mode">🌙 Dark</button>
         <button class="btn hide-mobile" id="exportBtn" type="button" title="Download progress backup JSON">Backup</button>
         <label class="btn import-label hide-mobile" title="Restore progress JSON">
           Restore <input type="file" id="importInput" accept="application/json" hidden />
@@ -49,7 +49,7 @@
           <button class="nav-tab" data-view="mock" type="button">Mock Drill</button>
         </div>
         <div class="today-badge">
-          <span id="streakMsg">Day 1 Target (Dec 24): 3 Q&amp;As</span>
+          <span id="streakMsg">Day 1 Target (Dec 24): 4 Q&amp;As</span>
         </div>
       </div>
     </nav>
@@ -58,37 +58,49 @@
   <!-- SWIPEABLE MAIN CONTAINER -->
   <main class="layout" id="mainViewport">
 
-    <!-- 1. TODAY VIEW -->
+    <!-- 1. TODAY VIEW (Direct Full-Screen Swipe Feed on Mobile + Classic/Swipe on Laptop) -->
     <section id="view-today" class="view active">
-      <div class="today-header-card">
+      <div class="today-header-card" id="todayHeaderCard">
         <div class="today-header-top">
           <div>
             <span class="kicker" id="todayDateLabel">DAY 1 · THU, DEC 24</span>
             <h2 id="todayHeading">Today's Target (Must Complete Today)</h2>
-            <p class="muted" id="todaySubtext">Complete today's 3 interview Q&amp;As to turn Dec 24 Green on your calendar.</p>
+            <p class="muted" id="todaySubtext">Priority sorted: 🔥 Must-Know Resume &amp; Core questions first (4/day = 19 days).</p>
           </div>
           <div class="today-cta-row">
-            <button class="btn primary sm" id="startTodayReelsBtn" type="button">Open Full-Screen Study ▸</button>
+            <button class="btn primary sm" id="toggleTodayModeBtn" type="button">📋 Switch to List View</button>
             <button class="btn sm" id="takeLeaveTodayBtn" type="button">Mark Leave Today</button>
           </div>
         </div>
         <div id="missedWarningBanner" class="missed-banner hidden"></div>
       </div>
 
-      <div id="todayTasksHost" class="modules-stack"></div>
+      <!-- Unified Vertical Swipe Deck directly inside Today! -->
+      <div id="todaySwipeShell" class="reels-shell">
+        <div class="reels-top-stories" id="todayFeedStrip">
+          <button class="story-chip active" data-tfilter="today" type="button">🎯 Today + Due</button>
+          <button class="story-chip" data-tfilter="p1" type="button">🔥 Must-Know Feed</button>
+          <button class="story-chip" data-tfilter="p2" type="button">⚡ Core Feed</button>
+          <button class="story-chip" data-tfilter="p3" type="button">📌 Bonus Feed</button>
+          <button class="story-chip" data-tfilter="all" type="button">All (75)</button>
+        </div>
+        <div id="todaySwipeFeed" class="reels-feed" tabindex="0" aria-label="Swipe or tap Next to read each question with Answer, Diagram, Hooks, Code & Counter Q on one screen"></div>
+      </div>
+
+      <!-- Classic List for Today -->
+      <div id="todayTasksHost" class="modules-stack hidden"></div>
     </section>
 
-    <!-- 2. ALL LESSONS (Classic Desktop List OR Full-Screen IG Reels Feed) -->
+    <!-- 2. TOPIC Q&A BANK (Mobile 'Topics' tab + Desktop Sidebar + Priority Filter) -->
     <section id="view-roadmap" class="view">
-      <!-- Desktop / Classic View -->
       <div id="classicRoadmapShell" class="roadmap-grid">
         <aside class="sidebar" aria-label="Interview Topics">
           <div class="sidebar-card">
             <div class="sidebar-head">
-              <h2>Interview Topics (7)</h2>
+              <h2>Interview Topics (8)</h2>
               <button class="link-btn" id="resetProgressBtn" type="button">Reset</button>
             </div>
-            <p class="sidebar-hint">Started Dec 24 (3 Q&amp;As/day). Click any topic to jump.</p>
+            <p class="sidebar-hint">Started Dec 24 (4 Q&amp;As/day, 🔥 Must-Know first). Click topic to jump.</p>
             <ul id="moduleNavList" class="module-nav"></ul>
           </div>
         </aside>
@@ -96,25 +108,28 @@
         <div class="content-area">
           <div class="controls-bar">
             <div class="search-wrap">
-              <input id="searchInput" type="search" placeholder="Search question or keyword (e.g. SparkSession, Broadcast, repartition, Two Sum, SCD2, Athena, OSRM)..." />
+              <input id="searchInput" type="search" placeholder="Search 75 Q&amp;As (e.g. Generator, Broadcast, AQE, Delta, Docker, SCD2, Athena, OSRM)..." />
             </div>
             <div class="filter-pills" id="filterPills">
-              <button class="pill active" data-filter="all" type="button">All (56)</button>
+              <button class="pill active" data-filter="all" type="button">All (75)</button>
+              <button class="pill" data-filter="p1" type="button">🔥 Must-Know</button>
+              <button class="pill" data-filter="p2" type="button">⚡ Core</button>
+              <button class="pill" data-filter="p3" type="button">📌 Bonus</button>
               <button class="pill" data-filter="mod:spark" type="button">Spark &amp; PySpark</button>
-              <button class="pill" data-filter="mod:python" type="button">Python Coding</button>
+              <button class="pill" data-filter="mod:python" type="button">Python</button>
               <button class="pill" data-filter="mod:sql" type="button">SQL &amp; Redshift</button>
               <button class="pill" data-filter="mod:modeling" type="button">Data Modeling</button>
               <button class="pill" data-filter="mod:aws" type="button">AWS &amp; Projects</button>
-              <button class="pill" data-filter="mod:kafka" type="button">Kafka Basics</button>
+              <button class="pill" data-filter="mod:devops" type="button">Docker &amp; CI/CD</button>
+              <button class="pill" data-filter="mod:kafka" type="button">Kafka</button>
               <button class="pill" data-filter="mod:behavioral" type="button">HR &amp; STAR</button>
-              <button class="pill" data-filter="v6" type="button">v6 Resume Only</button>
               <button class="pill" data-filter="pending" type="button">Unchecked</button>
             </div>
           </div>
 
           <div class="quick-banner">
             <div>
-              <strong>Question-Wise Dictation Method:</strong> Read the <em>Interviewer Question</em> &rarr; speak the <em>Dictate Aloud Answer</em> &rarr; glance <em>Memory Hooks</em> &rarr; click <strong>Mark Done</strong>.
+              <strong>Complete 1-Stop Prep Bank:</strong> Sorted inside every topic from <strong>🔥 Must-Know</strong> &rarr; <strong>⚡ Core</strong> &rarr; <strong>📌 Bonus</strong>.
             </div>
             <div class="banner-btns">
               <button class="btn sm" id="expandAllBtn" type="button">Expand Visible</button>
@@ -124,25 +139,6 @@
 
           <div id="modulesContainer" class="modules-stack"></div>
         </div>
-      </div>
-
-      <!-- Instagram Full-Screen Reels Mode (Default on Mobile, Optional on Desktop) -->
-      <div id="reelsShell" class="reels-shell hidden">
-        <div class="reels-top-stories" id="reelsFilterStrip">
-          <button class="story-chip active" data-rfilter="all" type="button">All (56)</button>
-          <button class="story-chip" data-rfilter="today" type="button">Today + Due</button>
-          <button class="story-chip" data-rfilter="mod:spark" type="button">Spark / PySpark</button>
-          <button class="story-chip" data-rfilter="mod:python" type="button">Python Coding</button>
-          <button class="story-chip" data-rfilter="mod:sql" type="button">SQL &amp; Redshift</button>
-          <button class="story-chip" data-rfilter="mod:modeling" type="button">Data Modeling</button>
-          <button class="story-chip" data-rfilter="mod:aws" type="button">AWS &amp; Projects</button>
-          <button class="story-chip" data-rfilter="mod:kafka" type="button">Kafka</button>
-          <button class="story-chip" data-rfilter="mod:behavioral" type="button">HR &amp; STAR</button>
-          <button class="story-chip" data-rfilter="r2" type="button">Round 2 Coding</button>
-          <button class="story-chip" data-rfilter="v6" type="button">v6 Resume</button>
-          <button class="story-chip" data-rfilter="pending" type="button">Unchecked</button>
-        </div>
-        <div id="reelsFeed" class="reels-feed" tabindex="0" aria-label="Full-screen question feed — swipe up or down"></div>
       </div>
     </section>
 
@@ -203,16 +199,19 @@
           </div>
           <div class="mock-controls">
             <select id="mockCategory" aria-label="Mock drill category">
-              <option value="all">All Topics (56 Q&amp;As)</option>
+              <option value="all">All Topics (75 Q&amp;As)</option>
+              <option value="p1">🔥 Must-Know Only</option>
+              <option value="p2">⚡ Core Only</option>
+              <option value="p3">📌 Bonus Only</option>
               <option value="mod:spark">Spark &amp; PySpark Q&amp;A</option>
-              <option value="mod:python">Python Round 2 Coding</option>
+              <option value="mod:python">Python Core &amp; Coding</option>
               <option value="mod:sql">SQL &amp; Redshift Q&amp;A</option>
               <option value="mod:modeling">Data Modeling &amp; SCD</option>
               <option value="mod:aws">AWS &amp; v6 Projects</option>
+              <option value="mod:devops">Docker, ECS &amp; Git CI/CD</option>
               <option value="mod:kafka">Kafka Basics</option>
               <option value="mod:behavioral">HR &amp; STAR Stories</option>
               <option value="r2">Round 2 Hands-On Only</option>
-              <option value="v6">v6 Resume Highlights</option>
               <option value="pending">Unchecked Q&amp;As Only</option>
             </select>
             <button class="btn primary" id="nextCardBtn" type="button">Next Random ↻</button>
@@ -228,7 +227,7 @@
   <!-- MOBILE INSTAGRAM-STYLE BOTTOM BAR (Left/Right swipe also switches!) -->
   <nav class="ig-bottom-nav" id="igBottomNav" aria-label="Mobile navigation">
     <button class="ig-tab active" data-view="today" type="button"><span>🎯</span><small>Today</small></button>
-    <button class="ig-tab" data-view="roadmap" type="button"><span>📱</span><small>Reels</small></button>
+    <button class="ig-tab" data-view="roadmap" type="button"><span>📚</span><small>Topics</small></button>
     <button class="ig-tab" data-view="calendar" type="button"><span>📅</span><small>Calendar</small></button>
     <button class="ig-tab" data-view="stories" type="button"><span>📄</span><small>v6</small></button>
     <button class="ig-tab" data-view="mock" type="button"><span>⚡</span><small>Mock</small></button>
