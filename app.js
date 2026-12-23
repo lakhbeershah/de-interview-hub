@@ -3,8 +3,8 @@
 
   const START_DATE = "2026-12-24"; // Day 1
   const TASKS_PER_DAY = 4; // 98 Q&As / 4 per day = 25 study days (Dec 24 -> Jan 17)
-  const STORAGE_KEY = "lakhbeer_de_hub_v6";
-  const PREV_SETTINGS_KEYS = ["lakhbeer_de_hub_v5", "lakhbeer_de_hub_v4", "lakhbeer_de_hub_v3", "lakhbeer_de_hub_v2"];
+  const STORAGE_KEY = "lakhbeer_de_hub_v7";
+  const PREV_SETTINGS_KEYS = ["lakhbeer_de_hub_v6", "lakhbeer_de_hub_v5", "lakhbeer_de_hub_v4", "lakhbeer_de_hub_v3", "lakhbeer_de_hub_v2"];
   const VIEW_ORDER = ["today", "roadmap", "calendar", "stories", "mock"];
   const TIER_WEIGHT = { p1: 1, p2: 2, p3: 3 };
 
@@ -366,7 +366,7 @@
     let offset = 0;
     const maxLoop = 120;
 
-    while (cursor < PRIORITY_TASKS.length && offset < maxLoop) {
+    while (cursor < ALL_TASKS.length && offset < maxLoop) {
       const dateStr = addDaysStr(START_DATE, offset);
       const isLeave = state.leaveDays.has(dateStr);
       const isToday = dateStr === todayStr;
@@ -391,7 +391,7 @@
         dayByDate.set(dateStr, entry);
       } else {
         studyDayNum += 1;
-        const assigned = PRIORITY_TASKS.slice(cursor, cursor + TASKS_PER_DAY);
+        const assigned = ALL_TASKS.slice(cursor, cursor + TASKS_PER_DAY);
         cursor += assigned.length;
 
         const doneCount = assigned.filter((t) => state.completed.has(t.id)).length;
@@ -651,7 +651,7 @@
 
     if (els.streakMsg) {
       if (done === 0) {
-        els.streakMsg.textContent = `Start Day 1 today (${TASKS_PER_DAY} Q&As/day, 🔥 Must-Know first!)`;
+        els.streakMsg.textContent = `Start Day 1 today (${TASKS_PER_DAY} Q&As/day, Beginner → Advanced!)`;
       } else if (done === total) {
         els.streakMsg.textContent = `100% Complete! All ${total} Q&As mastered.`;
       } else {
@@ -769,7 +769,7 @@
       if (els.todaySubtext) {
         els.todaySubtext.textContent = doneToday === targetEntry.tasks.length && !schedule.overdueTasks.length
           ? "Today is marked Green on your calendar! Open Topics to practice extra Q&As."
-          : `Priority sorted: read all ${targetEntry.tasks.length} Today questions${schedule.overdueTasks.length ? " + overdue Due items" : ""} below.`;
+          : `Progressive sequence: read all ${targetEntry.tasks.length} Today questions${schedule.overdueTasks.length ? " + overdue Due items" : ""} below.`;
       }
     }
 
@@ -785,7 +785,7 @@
       swipePool = focus.taskIds.map((id) => TASK_MAP.get(id)).filter(Boolean);
     } else {
       const seenIds = new Set();
-      [...schedule.overdueTasks, ...(targetEntry ? targetEntry.tasks : PRIORITY_TASKS.filter((t) => !state.completed.has(t.id)).slice(0, 4))].forEach((t) => {
+      [...schedule.overdueTasks, ...(targetEntry ? targetEntry.tasks : ALL_TASKS.filter((t) => !state.completed.has(t.id)).slice(0, 4))].forEach((t) => {
         if (t && !seenIds.has(t.id)) {
           seenIds.add(t.id);
           swipePool.push(t);
@@ -857,7 +857,7 @@
     // 2. Render Classic List View for Today (#todayTasksHost)
     if (els.todayTasksHost) {
       if (!targetEntry) {
-        const nextIncomplete = PRIORITY_TASKS.filter((t) => !state.completed.has(t.id)).slice(0, 4);
+        const nextIncomplete = ALL_TASKS.filter((t) => !state.completed.has(t.id)).slice(0, 4);
         els.todayTasksHost.innerHTML = nextIncomplete.length
           ? nextIncomplete.map((t, idx) => buildTaskCardHtml(t, schedule, { forceOpen: idx === 0 })).join("")
           : `<div class="module-block" style="padding:18px;text-align:center;">🎉 All ${ALL_TASKS.length} Q&amp;As done!</div>`;
@@ -885,7 +885,7 @@
             <div class="module-header">
               <div>
                 <div class="module-kicker">Day ${targetEntry.studyDayNum} Target · ${escapeHtml(targetEntry.shortDate)}</div>
-                <h3 class="module-title">Today's ${targetEntry.tasks.length} Priority Questions</h3>
+                <h3 class="module-title">Today's ${targetEntry.tasks.length} Scheduled Questions</h3>
               </div>
               <span class="module-prog-text">${targetEntry.tasks.filter((t) => state.completed.has(t.id)).length}/${targetEntry.tasks.length} done</span>
             </div>
