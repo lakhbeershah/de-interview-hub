@@ -566,7 +566,7 @@ def move_zeroes(arr):
         tier: "p1",
         tags: ["python", "v6"],
         mins: "5 min",
-        title: "Q29. Python Coding: Flatten a nested Viva / Salesforce JSON payload into a flat dict.",
+        title: "Q29. Python Coding: Flatten a nested Veeva / Salesforce JSON payload into a flat dict.",
         spoken: "Nested REST responses contain dictionaries inside lists inside dictionaries. I write a clean recursive helper flatten_json(obj, prefix='', out=None): initialize out = {} inside so we avoid Python's mutable default bug, recurse down dict keys appending prefix_key, iterate list indices as prefix_0, and assign primitive leaves directly into out[prefix].",
         intuition: [
           "<strong>Never write <code>out={}</code> as default arg</strong>—always set <code>out=None</code> and create <code>out = {}</code> inside!"
@@ -975,6 +975,24 @@ FROM grp GROUP BY doctor_id, island HAVING COUNT(*) >= 3;`,
         codeLang: "",
         code: "",
         trap: "Always check left-join filters weren't accidentally placed in WHERE!"
+      },
+      {
+        id: "3.15",
+        round: "r1",
+        tier: "p1",
+        tags: ["v6", "v6_grill"],
+        mins: "5 min",
+        title: "Q76. v6 Grill: What Amazon Redshift cluster type, node size, Postgres engine version & WLM setup did you use for 100GB+?",
+        spoken: "Amazon Redshift is a cloud-managed MPP warehouse built on a customized PostgreSQL 8.0.2 engine compatibility protocol with continuous AWS-managed engine patches—not a manual Postgres 14 cluster. For our 100GB+ pharma datasets across 20+ tables—plus historical Conformed snapshots reaching roughly 200 to 300 GB uncompressed—we ran a multi-node RA3 cluster, specifically ra3.xlplus nodes (2 to 4 nodes depending on environment, 4 vCPUs and 32 GB RAM per node with Redshift Managed Storage backed by S3). We also configured Workload Management (WLM) queues with Short Query Acceleration (SQA) so long nightly ETL stored procedures never blocked interactive Tableau executive KPI dashboards.",
+        intuition: [
+          "<strong>Exact Cluster Spec to Dictate:</strong> <code>ra3.xlplus</code> (2–4 nodes: 4 vCPU, 32 GB RAM/node, RMS S3 storage) — decouples compute from storage vs legacy <code>dc2.large</code>.",
+          "<strong>Version answer:</strong> Managed AWS Redshift built on PG 8.0.2 client wire protocol with automated AWS releases."
+        ],
+        codeLang: "sql",
+        code: `-- Check exact cluster version, node count & WLM queues live:
+SELECT version();
+SELECT COUNT(DISTINCT node) AS compute_nodes FROM stv_slices;`,
+        trap: "Why pick RA3 (ra3.xlplus) over DC2 (dc2.large)? DC2 couples fixed local SSD (160 GB/node) to compute; RA3 scales S3-backed Redshift Managed Storage independently!"
       }
     ]
   }

@@ -27,7 +27,7 @@
           <span id="delayAlertText">0 Due</span>
         </button>
         <div class="overall-pill" title="Overall question progress">
-          <span class="progress-ring-text"><strong id="doneCount">0</strong>/<span id="totalCount">75</span></span>
+          <span class="progress-ring-text"><strong id="doneCount">0</strong>/<span id="totalCount">84</span></span>
           <div class="mini-bar"><div class="mini-bar-fill" id="overallFill"></div></div>
           <span id="overallPct" class="pct-label">0%</span>
         </div>
@@ -107,10 +107,10 @@
         <div class="content-area">
           <div class="controls-bar">
             <div class="search-wrap">
-              <input id="searchInput" type="search" placeholder="Search 75 Q&amp;As (e.g. Generator, Broadcast, AQE, Delta, Docker, SCD2, Athena, OSRM)..." />
+              <input id="searchInput" type="search" placeholder="Search 84 Q&amp;As (e.g. Redshift RA3, Veeva, Generator, Broadcast, Delta, Docker, OSRM)..." />
             </div>
             <div class="filter-pills" id="filterPills">
-              <button class="pill active" data-filter="all" type="button">All (75)</button>
+              <button class="pill active" data-filter="all" type="button">All (84)</button>
               <button class="pill" data-filter="p1" type="button">🔥 Must-Know</button>
               <button class="pill" data-filter="p2" type="button">⚡ Core</button>
               <button class="pill" data-filter="p3" type="button">📌 Bonus</button>
@@ -176,14 +176,28 @@
       </div>
     </section>
 
-    <!-- 4. V6 RESUME STORIES CHEAT SHEET -->
+    <!-- 4. V6 RESUME DEFENSE CENTER (Quick Specs + 5 Stories + Deep Resume Grilling Q&As) -->
     <section id="view-stories" class="view">
       <div class="stories-wrap">
-        <div class="section-intro">
-          <h2>v6 Resume Stories &amp; Architecture Cheat Sheet</h2>
-          <p>Memorize these 5 verified stories cold. Aligned strictly with your <code>v6</code> PDF (AWS, PySpark, Databricks, SQL, Athena, Kafka Basics).</p>
+        <div class="section-intro" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:12px;">
+          <div>
+            <h2>Resume v6 Defense Center (TCS · AWS · Redshift · Databricks)</h2>
+            <p style="margin-bottom:0;">Cluster specs, GB sizes, DPU math, 5 verified stories + exact interviewer grilling Q&amp;As from your <code>v6</code> PDF.</p>
+          </div>
+          <button class="btn primary sm" id="swipeV6GrillBtn" type="button">📱 Swipe v6 Grill Q&amp;As</button>
         </div>
-        <div id="storiesContainer" class="stories-grid"></div>
+        <div id="v6SpecsHost" class="v6-specs-grid"></div>
+        <div id="storiesContainer" class="stories-grid" style="margin-bottom:18px;"></div>
+        <div class="module-block">
+          <div class="module-header">
+            <div>
+              <div class="module-kicker">Line-by-Line Resume Cross-Examination</div>
+              <h3 class="module-title">Resume v6 Deep Grilling Q&amp;As (Cluster Size, Version, Cost &amp; Projects)</h3>
+            </div>
+            <span id="v6GrillCount" class="module-prog-text"></span>
+          </div>
+          <div id="v6GrillHost" class="task-list"></div>
+        </div>
       </div>
     </section>
 
@@ -197,7 +211,7 @@
           </div>
           <div class="mock-controls">
             <select id="mockCategory" aria-label="Mock drill category">
-              <option value="all">All Topics (75 Q&amp;As)</option>
+              <option value="all">All Topics (84 Q&amp;As)</option>
               <option value="p1">🔥 Must-Know Only</option>
               <option value="p2">⚡ Core Only</option>
               <option value="p3">📌 Bonus Only</option>

@@ -2,9 +2,9 @@
   "use strict";
 
   const START_DATE = "2026-12-24"; // Day 1
-  const TASKS_PER_DAY = 4; // 75 Q&As / 4 per day = 19 study days (Dec 24 -> Jan 11)
-  const STORAGE_KEY = "lakhbeer_de_hub_v4";
-  const PREV_SETTINGS_KEYS = ["lakhbeer_de_hub_v3", "lakhbeer_de_hub_v2"];
+  const TASKS_PER_DAY = 4; // 84 Q&As / 4 per day = 21 study days (Dec 24 -> Jan 13)
+  const STORAGE_KEY = "lakhbeer_de_hub_v5";
+  const PREV_SETTINGS_KEYS = ["lakhbeer_de_hub_v4", "lakhbeer_de_hub_v3", "lakhbeer_de_hub_v2"];
   const VIEW_ORDER = ["today", "roadmap", "calendar", "stories", "mock"];
   const TIER_WEIGHT = { p1: 1, p2: 2, p3: 3 };
 
@@ -13,6 +13,7 @@
     ...(window.PREP_MODULES_PART2 || [])
   ];
   const STORIES = window.V6_STORIES || [];
+  const V6_SPECS = window.V6_QUICK_SPECS || [];
 
   const ALL_TASKS = [];
   const TASK_MAP = new Map();
@@ -240,7 +241,7 @@
       return wrapSvg("Project 2: Sales Rep Route Optimization (EventBridge + OSRM on ECS + Salesforce)", 620, 132, (m) =>
         svgBox(8, 12, 132, 44, "EventBridge", "Monthly + Daily Run", "var(--accent-soft)", "var(--accent)") +
         svgArrow(140, 34, 164, 34, "", m) +
-        svgBox(166, 12, 140, 44, "Redshift + Viva DT", "Lambda & SQL Extract", "var(--surface-2)", "var(--border)") +
+        svgBox(166, 12, 140, 44, "Redshift + Veeva DT", "Lambda & SQL Extract", "var(--surface-2)", "var(--border)") +
         svgArrow(306, 34, 330, 34, "", m) +
         svgBox(332, 12, 134, 44, "Location -> OSRM ECS", "Lat/Long -> Road Matrix", "var(--emerald-soft)", "var(--emerald)") +
         svgArrow(466, 34, 490, 34, "", m) +
@@ -508,7 +509,11 @@
     selectedDayPanel: $("#selectedDayPanel"),
 
     // Stories & Mock
+    v6SpecsHost: $("#v6SpecsHost"),
     storiesContainer: $("#storiesContainer"),
+    v6GrillCount: $("#v6GrillCount"),
+    v6GrillHost: $("#v6GrillHost"),
+    swipeV6GrillBtn: $("#swipeV6GrillBtn"),
     mockCategory: $("#mockCategory"),
     nextCardBtn: $("#nextCardBtn"),
     mockCardHost: $("#mockCardHost")
@@ -736,7 +741,7 @@
     }
 
     if (!targetEntry) {
-      if (els.todayHeading) els.todayHeading.textContent = "All 19 Scheduled Days Complete!";
+      if (els.todayHeading) els.todayHeading.textContent = `All ${schedule.days.length} Scheduled Days Complete!`;
       if (els.todaySubtext) els.todaySubtext.textContent = "Any unfinished past due questions appear below, or browse Topic Q&A Bank.";
     } else {
       const doneToday = targetEntry.tasks.filter((t) => state.completed.has(t.id)).length;
@@ -1012,16 +1017,46 @@
     }
   }
 
-  function renderStoriesView() {
-    if (!els.storiesContainer) return;
-    els.storiesContainer.innerHTML = STORIES.map((st) => {
-      const pts = (st.points || []).map((pt) => `<li>${escapeHtml(pt)}</li>`).join("");
-      return `<article class="story-card">
-        <h3>${escapeHtml(st.title || "")}</h3>
-        <div class="story-meta">${escapeHtml(st.meta || "")}</div>
-        <ul>${pts}</ul>
-      </article>`;
-    }).join("");
+  function getV6GrillTasks() {
+    return [...ALL_TASKS]
+      .filter((t) => (t.tags || []).includes("v6_grill") || (t.tags || []).includes("v6"))
+      .sort((a, b) => {
+        const ag = (a.tags || []).includes("v6_grill") ? 0 : 1;
+        const bg = (b.tags || []).includes("v6_grill") ? 0 : 1;
+        if (ag !== bg) return ag - bg;
+        return (TIER_WEIGHT[a.tier] || 2) - (TIER_WEIGHT[b.tier] || 2);
+      });
+  }
+
+  function renderStoriesView(schedule) {
+    if (els.v6SpecsHost) {
+      els.v6SpecsHost.innerHTML = V6_SPECS.map((sp) => `
+        <div class="v6-spec-card">
+          <div class="v6-spec-lbl">${escapeHtml(sp.label)}</div>
+          <div class="v6-spec-val">${escapeHtml(sp.value)}</div>
+        </div>
+      `).join("");
+    }
+    if (els.storiesContainer) {
+      els.storiesContainer.innerHTML = STORIES.map((st) => {
+        const pts = (st.points || []).map((pt) => `<li>${escapeHtml(pt)}</li>`).join("");
+        return `<article class="story-card">
+          <h3>${escapeHtml(st.title || "")}</h3>
+          <div class="story-meta">${escapeHtml(st.meta || "")}</div>
+          <ul>${pts}</ul>
+        </article>`;
+      }).join("");
+    }
+    if (els.v6GrillHost) {
+      const grillTasks = getV6GrillTasks();
+      const done = grillTasks.filter((t) => state.completed.has(t.id)).length;
+      if (els.v6GrillCount) {
+        els.v6GrillCount.textContent = `${done}/${grillTasks.length} Done`;
+      }
+      els.v6GrillHost.innerHTML = grillTasks.map((t, idx) =>
+        buildTaskCardHtml(t, schedule, { forceOpen: idx < 2 })
+      ).join("");
+    }
   }
 
   function buildMockPool() {
@@ -1114,7 +1149,7 @@
     renderTodayView(schedule);
     renderTopicBank(schedule);
     renderCalendarView(schedule);
-    renderStoriesView();
+    renderStoriesView(schedule);
     renderMockView(schedule);
     renderTopBarAndMeta(schedule); // last so todayHeaderCard height is known for exact swipe shell sizing!
   }
@@ -1394,6 +1429,20 @@
     els.collapseAllBtn.addEventListener("click", () => {
       state.openTasks.clear();
       renderTopicBank(buildSchedule());
+    });
+  }
+
+  if (els.swipeV6GrillBtn) {
+    els.swipeV6GrillBtn.addEventListener("click", () => {
+      const grillTasks = getV6GrillTasks();
+      state.todaySwipeOverride = true;
+      state.todayFocus = {
+        label: `Resume v6 Grill Q&As (${grillTasks.length} Qs)`,
+        taskIds: grillTasks.map((t) => t.id)
+      };
+      switchView("today");
+      renderAll();
+      if (els.todaySwipeFeed) els.todaySwipeFeed.scrollTop = 0;
     });
   }
 
